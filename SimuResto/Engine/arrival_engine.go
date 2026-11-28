@@ -45,20 +45,17 @@ func (e *engine) initArrivals(world *environment.Environment) error {
 	dinner := int(math.Round(float64(s.StudentCount) * s.DinnerShare))
 	makeWindow := func(p environment.ArrivalPeriod, count int) randomness.ArrivalWindow {
 		return randomness.ArrivalWindow{
-			Count:           count,
-			Open:            p.Open,
-			Close:           p.Close,
-			Peak:            p.Peak,
-			EarlyLead:       p.EarlyLead,
-			SigmaLeft:       p.SigmaLeft,
-			SigmaRight:      p.SigmaRight,
-			EarlyRatio:      p.EarlyRatio,
-			UniformRatio:    p.UniformRatio,
-			StopBeforeClose: p.StopBeforeClose,
+			Count:        count,
+			Start:        p.Start,
+			End:          p.End,
+			Peak:         p.Peak,
+			SigmaLeft:    p.SigmaLeft,
+			SigmaRight:   p.SigmaRight,
+			UniformRatio: p.UniformRatio,
 		}
 	}
 	windows := [2]randomness.ArrivalWindow{
-		makeWindow(s.Lunch, s.StudentCount-dinner), makeWindow(s.Dinner, dinner),
+		makeWindow(s.LunchArrivals, s.StudentCount-dinner), makeWindow(s.DinnerArrivals, dinner),
 	}
 	process, err := randomness.NewArrivalProcess(windows, s.StartTime)
 	if err != nil {
@@ -73,11 +70,13 @@ func (e *engine) initArrivals(world *environment.Environment) error {
 func (e *engine) spawnArrivals(world *environment.Environment, from, to time.Duration) []*agents.StudentState {
 	counts := e.arrivals.Next(from, to)
 	newcomers := make([]*agents.StudentState, 0, counts[0]+counts[1])
-	periods := [2]environment.ArrivalPeriod{world.Settings.Lunch, world.Settings.Dinner}
+	hours := [2]environment.OpeningHours{world.Settings.Lunch, world.Settings.Dinner}
+	arrivals := [2]environment.ArrivalPeriod{world.Settings.LunchArrivals, world.Settings.DinnerArrivals}
+
 	for meal, count := range counts {
-		period := periods[meal]
-		closing := period.Close - world.Settings.StartTime
-		cutoff := closing - period.StopBeforeClose
+		closing := hours[meal].Close - world.Settings.StartTime
+		cutoff := arrivals[meal].End - world.Settings.StartTime
+
 		windowEnded := to-world.Settings.StartTime >= cutoff
 		for {
 			if len(e.companionArrivals) > 0 &&

@@ -47,23 +47,28 @@ type Settings struct {
 	SaucePortions int
 	SauceCapacity int // length of queue of sauce
 
-	Lunch       ArrivalPeriod
-	Dinner      ArrivalPeriod
-	DinnerShare float64 // Fraction of StudentCount assigned to dinner.
+	Lunch  OpeningHours
+	Dinner OpeningHours
+
+	LunchArrivals  ArrivalPeriod
+	DinnerArrivals ArrivalPeriod
+	DinnerShare    float64 // Fraction of StudentCount assigned to dinner.
+}
+
+type OpeningHours struct {
+	Open, Close time.Duration
 }
 
 type ArrivalPeriod struct {
-	Open, Close, Peak     time.Duration
-	EarlyLead             time.Duration
+	Start, End            time.Duration
+	Peak                  time.Duration
 	SigmaLeft, SigmaRight time.Duration
-	EarlyRatio            float64
 	UniformRatio          float64
-	StopBeforeClose       time.Duration
 }
 
 func DefaultSettings() Settings {
 	return Settings{
-		StartTime: 11 * time.Hour,
+		StartTime: 11*time.Hour + 10*time.Minute,
 
 		StudentCount: 1000,
 		BasePatience: 10 * time.Minute,
@@ -86,28 +91,25 @@ func DefaultSettings() Settings {
 		SaucePortions:     100,
 		SauceCapacity:     8,
 
-		Lunch: ArrivalPeriod{
-			Open:            11*time.Hour + 30*time.Minute, // 11:30
-			Close:           13*time.Hour + 45*time.Minute, // 13:45
-			Peak:            12*time.Hour + 10*time.Minute, // 12:10
-			EarlyLead:       15 * time.Minute,
-			SigmaLeft:       20 * time.Minute,
-			SigmaRight:      35 * time.Minute,
-			EarlyRatio:      0.02,
-			UniformRatio:    0.20,
-			StopBeforeClose: 10 * time.Minute,
+		Lunch:  OpeningHours{Open: 11*time.Hour + 30*time.Minute, Close: 13*time.Hour + 45*time.Minute}, // 11:30 - 13:45
+		Dinner: OpeningHours{Open: 18*time.Hour + 15*time.Minute, Close: 20*time.Hour + 30*time.Minute}, // 18:15 - 20:30
+
+		LunchArrivals: ArrivalPeriod{
+			Start:        11*time.Hour + 10*time.Minute, // 11:10
+			End:          13*time.Hour + 35*time.Minute, // 13:35
+			Peak:         11*time.Hour + 20*time.Minute, // 11:20
+			SigmaLeft:    20 * time.Minute,
+			SigmaRight:   35 * time.Minute,
+			UniformRatio: 0.20,
 		},
 
-		Dinner: ArrivalPeriod{
-			Open:            18*time.Hour + 15*time.Minute, // 18:15
-			Close:           20*time.Hour + 30*time.Minute, // 20:30
-			Peak:            18*time.Hour + 30*time.Minute, // 18:30
-			EarlyLead:       10 * time.Minute,
-			SigmaLeft:       20 * time.Minute,
-			SigmaRight:      30 * time.Minute,
-			EarlyRatio:      0.02,
-			UniformRatio:    0.20,
-			StopBeforeClose: 10 * time.Minute,
+		DinnerArrivals: ArrivalPeriod{
+			Start:        18*time.Hour + 5*time.Minute,  // 18:05
+			End:          20*time.Hour + 20*time.Minute, // 20:20
+			Peak:         18*time.Hour + 30*time.Minute, // 18:30
+			SigmaLeft:    20 * time.Minute,
+			SigmaRight:   30 * time.Minute,
+			UniformRatio: 0.20,
 		},
 
 		DinnerShare: 0.35,
@@ -230,9 +232,14 @@ func (s *Settings) SetField(key, input string) error {
 }
 
 func clockSetting(key string) bool {
-	return key == "StartTime" || key == "Lunch.Open" ||
-		key == "Lunch.Close" || key == "Lunch.Peak" ||
-		key == "Dinner.Open" || key == "Dinner.Close" || key == "Dinner.Peak"
+	switch key {
+	case "StartTime",
+		"Lunch.Open", "Lunch.Close", "Dinner.Open", "Dinner.Close",
+		"LunchArrivals.Start", "LunchArrivals.End", "LunchArrivals.Peak",
+		"DinnerArrivals.Start", "DinnerArrivals.End", "DinnerArrivals.Peak":
+		return true
+	}
+	return false
 }
 
 func parseSettingClock(input string) (time.Duration, error) {
@@ -338,23 +345,35 @@ func (s Settings) Validate() error {
 	if err := s.Dinner.validate("Dinner"); err != nil {
 		return err
 	}
-	if s.Lunch.Close > s.Dinner.Open-s.Dinner.EarlyLead {
+	if s.Lunch.Close > s.Dinner.Open {
+		return fmt.Errorf("Lunch must close before Dinner opens")
+	}
+	if err := s.LunchArrivals.validate("Lunch Arrivals"); err != nil {
+		return err
+	}
+	if err := s.DinnerArrivals.validate("Dinner Arrivals"); err != nil {
+		return err
+	}
+	if s.LunchArrivals.End > s.DinnerArrivals.Start {
 		return fmt.Errorf("Lunch and Dinner arrival windows must not overlap")
 	}
 	return nil
 }
 
+func (h OpeningHours) validate(name string) error {
+	if h.Open < 0 || h.Close > 24*time.Hour || h.Open >= h.Close {
+		return fmt.Errorf("%s: Open must be before Close", name)
+	}
+	return nil
+}
+
 func (p ArrivalPeriod) validate(name string) error {
-	cutoff := p.Close - p.StopBeforeClose
-	if p.Open < 0 || p.Close > 24*time.Hour || p.Open >= p.Close ||
-		p.EarlyLead <= 0 || p.EarlyLead > p.Open ||
-		p.StopBeforeClose < 0 || cutoff <= p.Open ||
-		p.Peak <= p.Open || p.Peak >= cutoff ||
+	// in one day; arrival: Start <= Peak <= End; legal sigma and uniform distribution ratio
+	if p.Start < 0 || p.End > 24*time.Hour ||
+		p.Peak <= p.Start || p.Peak >= p.End ||
 		p.SigmaLeft <= 0 || p.SigmaRight <= 0 ||
-		math.IsNaN(p.EarlyRatio) || math.IsNaN(p.UniformRatio) ||
-		p.EarlyRatio < 0 || p.EarlyRatio > 1 ||
-		p.UniformRatio < 0 || p.UniformRatio > 1 {
-		return fmt.Errorf("%s: invalid arrival period parameters", name)
+		math.IsNaN(p.UniformRatio) || p.UniformRatio < 0 || p.UniformRatio > 1 {
+		return fmt.Errorf("%s: invalid parameters", name)
 	}
 	return nil
 }

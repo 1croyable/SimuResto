@@ -7,19 +7,17 @@ import (
 	"time"
 )
 
-// describes one meal period in time-of-day durations
+// describes when the students of one meal period arrive, in time-of-day durations
 type ArrivalWindow struct {
-	Count                    int
-	Open, Close, Peak        time.Duration
-	EarlyLead                time.Duration
-	SigmaLeft, SigmaRight    time.Duration
-	EarlyRatio, UniformRatio float64
-	StopBeforeClose          time.Duration
+	Count                 int
+	Start, End, Peak      time.Duration
+	SigmaLeft, SigmaRight time.Duration
+	UniformRatio          float64
 }
 
 type arrivalSession struct {
-	config                           ArrivalWindow
-	earlyRemaining, regularRemaining int
+	config    ArrivalWindow
+	remaining int
 }
 
 type ArrivalProcess struct {
@@ -29,38 +27,24 @@ type ArrivalProcess struct {
 func NewArrivalProcess(windows [2]ArrivalWindow, start time.Duration) (*ArrivalProcess, error) {
 	p := &ArrivalProcess{}
 	for i, w := range windows {
-		cutoff := w.Close - w.StopBeforeClose
-
 		if w.Count < 0 ||
-			w.Open < 0 ||
-			w.StopBeforeClose < 0 ||
-			cutoff <= w.Open ||
-			w.Peak <= w.Open ||
-			w.Peak >= cutoff ||
-			w.EarlyLead <= 0 ||
+			w.Start < 0 ||
+			w.Peak <= w.Start ||
+			w.Peak >= w.End ||
 			w.SigmaLeft <= 0 ||
 			w.SigmaRight <= 0 ||
-			math.IsNaN(w.EarlyRatio) ||
 			math.IsNaN(w.UniformRatio) ||
-			w.EarlyRatio < 0 || w.EarlyRatio > 1 ||
 			w.UniformRatio < 0 || w.UniformRatio > 1 {
 			return nil, fmt.Errorf("invalid arrival window %d", i)
 		}
 
-		if i == 1 && windows[0].Close > w.Open-w.EarlyLead {
+		if i == 1 && windows[0].End > w.Start {
 			return nil, fmt.Errorf("lunch and dinner arrival windows overlap")
 		}
-		early := 0
-		if w.EarlyRatio > 0 && w.Count > 0 {
-			early = max(1, int(math.Round(float64(w.Count)*w.EarlyRatio)))
-			early = min(early, w.Count)
-		}
-		regular := w.Count - early
-		// If a simulation starts partway through service, skip past arrivals.
+		// If a simulation starts partway through the window, skip past arrivals.
 		p.sessions[i] = arrivalSession{
-			config:           w,
-			earlyRemaining:   drawBinomial(early, 1-earlyCDF(w, start)),
-			regularRemaining: drawBinomial(regular, 1-regularCDF(w, start)),
+			config:    w,
+			remaining: drawBinomial(w.Count, 1-arrivalCDF(w, start)),
 		}
 	}
 	return p, nil
@@ -74,13 +58,10 @@ func (p *ArrivalProcess) Next(from, to time.Duration) [2]int {
 	}
 	for i := range p.sessions {
 		s := &p.sessions[i]
-		a0, a1 := earlyCDF(s.config, from), earlyCDF(s.config, to)
-		b0, b1 := regularCDF(s.config, from), regularCDF(s.config, to)
-		early := drawBinomial(s.earlyRemaining, conditionalProbability(a0, a1))
-		regular := drawBinomial(s.regularRemaining, conditionalProbability(b0, b1))
-		s.earlyRemaining -= early
-		s.regularRemaining -= regular
-		counts[i] = early + regular
+		before, after := arrivalCDF(s.config, from), arrivalCDF(s.config, to)
+		arrived := drawBinomial(s.remaining, conditionalProbability(before, after))
+		s.remaining -= arrived
+		counts[i] = arrived
 	}
 	return counts
 }
@@ -92,33 +73,27 @@ func conditionalProbability(before, after float64) float64 {
 	return max(0, min(1, (after-before)/(1-before)))
 }
 
-func earlyCDF(w ArrivalWindow, t time.Duration) float64 {
-	begin := w.Open - w.EarlyLead
-	return max(0, min(1, float64(t-begin)/float64(w.EarlyLead)))
-}
-
-// F(t) = P(T <= t),  T is a regular student's arrival time
+// F(t) = P(T <= t),  T is a student's arrival time between Start and End.
 // uniform background + truncated asymmetric Gaussian.
-func regularCDF(w ArrivalWindow, t time.Duration) float64 {
-	cutoff := w.Close - w.StopBeforeClose
-
-	if t <= w.Open {
+func arrivalCDF(w ArrivalWindow, t time.Duration) float64 {
+	if t <= w.Start {
 		return 0
 	}
-	if t >= cutoff {
+	if t >= w.End {
 		return 1
 	}
 
-	uniform := float64(t-w.Open) / float64(cutoff-w.Open)
+	uniform := float64(t-w.Start) / float64(w.End-w.Start)
 
-	gaussian := gaussianArea(w, w.Open, t) /
-		gaussianArea(w, w.Open, cutoff)
+	gaussian := gaussianArea(w, w.Start, t) /
+		gaussianArea(w, w.Start, w.End)
 
 	return max(0, min(1,
 		w.UniformRatio*uniform+
 			(1-w.UniformRatio)*gaussian,
 	))
 }
+
 func gaussianArea(w ArrivalWindow, from, to time.Duration) float64 {
 	if from >= to {
 		return 0
