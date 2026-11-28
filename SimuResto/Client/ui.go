@@ -21,17 +21,23 @@ const (
 	Configuring
 )
 
+// Menus were laid out for the original 1200×700 window; these offsets keep them centred.
 const (
-	ButtonX  = 470
+	menuDX = (environment.Width - environment.BaseWidth) / 2
+	menuDY = (environment.Height - environment.BaseHeight) / 2
+)
+
+const (
+	ButtonX  = 470 + menuDX
 	ButtonW  = 260
 	ButtonH  = 48
-	Button1Y = 325
-	Button2Y = 395
-	Button3Y = 465
+	Button1Y = 325 + menuDY
+	Button2Y = 395 + menuDY
+	Button3Y = 465 + menuDY
 
-	PauseMinusX   = 455
-	PausePlusX    = 695
-	PauseControlY = 313
+	PauseMinusX   = 455 + menuDX
+	PausePlusX    = 695 + menuDX
+	PauseControlY = 313 + menuDY
 	PauseControlW = 50
 	PauseControlH = 44
 )
@@ -88,9 +94,9 @@ func DrawMenu(screen *ebiten.Image, mode ScreenMode) {
 		DrawPauseMenu(screen, 10)
 		return
 	}
-	vector.FillRect(screen, 390, 180, 420, 390,
+	vector.FillRect(screen, 390+menuDX, 180+menuDY, 420, 390,
 		color.RGBA{R: 245, G: 245, B: 245, A: 255}, false)
-	DrawMenuText(screen, "SIMURESTO", 565, 245)
+	DrawMenuText(screen, "SIMURESTO", 565+menuDX, 245+menuDY)
 	DrawButton(screen, "Start Simulation", Button1Y)
 	DrawButton(screen, "Quit", Button2Y)
 }
@@ -98,23 +104,23 @@ func DrawMenu(screen *ebiten.Image, mode ScreenMode) {
 func DrawPauseMenu(screen *ebiten.Image, speed float64) {
 	vector.FillRect(screen, 0, 0, environment.Width, environment.Height,
 		color.RGBA{R: 0, G: 0, B: 0, A: 170}, false)
-	vector.FillRect(screen, 390, 150, 420, 470,
+	vector.FillRect(screen, 390+menuDX, 150+menuDY, 420, 470,
 		color.RGBA{R: 245, G: 245, B: 245, A: 255}, false)
 
-	DrawMenuText(screen, "SIMULATION PAUSED", 525, 197)
-	DrawMenuText(screen, "Simulation speed (simulated / real time)", 459, 274)
+	DrawMenuText(screen, "SIMULATION PAUSED", 525+menuDX, 197+menuDY)
+	DrawMenuText(screen, "Simulation speed (simulated / real time)", 459+menuDX, 274+menuDY)
 
 	buttonFill := color.RGBA{R: 205, G: 222, B: 240, A: 255}
 	vector.FillRect(screen, PauseMinusX, PauseControlY, PauseControlW, PauseControlH, buttonFill, false)
 	vector.FillRect(screen, PausePlusX, PauseControlY, PauseControlW, PauseControlH, buttonFill, false)
 	DrawMenuText(screen, "-", PauseMinusX+22, PauseControlY+15)
 	DrawMenuText(screen, "+", PausePlusX+22, PauseControlY+15)
-	DrawMenuText(screen, fmt.Sprintf("%g x", speed), 579, PauseControlY+15)
+	DrawMenuText(screen, fmt.Sprintf("%g x", speed), 579+menuDX, PauseControlY+15)
 
 	DrawButton(screen, "Resume Simulation", Button1Y+65)
 	DrawButton(screen, "Restart Simulation", Button2Y+65)
 	DrawButton(screen, "Main Menu", Button3Y+65)
-	DrawMenuText(screen, "Changes apply when you resume", 497, 597)
+	DrawMenuText(screen, "Changes apply when you resume", 497+menuDX, 597+menuDY)
 }
 
 var menuFont = text.NewGoXFace(basicfont.Face7x13)

@@ -40,12 +40,12 @@ type DiningLayout struct {
 func newDiningLayout(world *environment.Environment) DiningLayout {
 	var layout DiningLayout
 	sauce := world.WaterAndSauceRegion
-	const aisleX, diningTop = 770, 200
+	const aisleX, diningTop = environment.MapX + 770, 200
 	laneTop := world.Cashier2Region.Y + world.Cashier2Region.Height
 	diningHeight := laneTop - 25 - diningTop
-	window := environment.Region{X: 180, Y: 120, Width: 820, Height: 55}
-	left := environment.Region{X: 130, Y: diningTop, Width: 605, Height: diningHeight}
-	right := environment.Region{X: 805, Y: diningTop, Width: 335, Height: diningHeight}
+	window := environment.Region{X: environment.MapX + 180, Y: 120, Width: 820, Height: 55}
+	left := environment.Region{X: environment.MapX + 130, Y: diningTop, Width: 605, Height: diningHeight}
+	right := environment.Region{X: environment.MapX + 805, Y: diningTop, Width: 335, Height: diningHeight}
 	type seatEntry struct {
 		index     int
 		direction agents.Point

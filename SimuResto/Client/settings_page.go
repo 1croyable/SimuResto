@@ -24,17 +24,17 @@ type SettingsPage struct {
 }
 
 const (
-	configX     = 170
-	configY     = 28
+	configX     = 170 + menuDX
+	configY     = 28 + menuDY
 	configW     = 860
 	configH     = 644
-	configRowsY = 137
+	configRowsY = 137 + menuDY
 	configRowH  = 29
 	configRows  = 14
 
-	configSaveX   = 405
-	configCancelX = 640
-	configButtonY = 602
+	configSaveX   = 405 + menuDX
+	configCancelX = 640 + menuDX
+	configButtonY = 602 + menuDY
 	configButtonW = 170
 	configButtonH = 45
 )
@@ -221,16 +221,16 @@ func (p *SettingsPage) Draw(screen *ebiten.Image) {
 
 	DrawMenuText(screen, fmt.Sprintf("Fields %d - %d of %d",
 		p.firstVisible+1, min(p.firstVisible+configRows, len(p.fields)), len(p.fields)),
-		configX+42, 551)
+		configX+42, configY+523)
 	if p.active >= 0 {
-		DrawMenuText(screen, "Format: "+p.fields[p.active].Hint, configX+290, 551)
+		DrawMenuText(screen, "Format: "+p.fields[p.active].Hint, configX+290, configY+523)
 	}
 	if p.errorMessage != "" {
 		message := p.errorMessage
 		if len(message) > 103 {
 			message = message[:103]
 		}
-		DrawMenuText(screen, message, configX+42, 576)
+		DrawMenuText(screen, message, configX+42, configY+548)
 	}
 
 	vector.FillRect(screen, configSaveX, configButtonY, configButtonW, configButtonH,

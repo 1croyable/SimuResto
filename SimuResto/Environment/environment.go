@@ -8,11 +8,32 @@ import (
 )
 
 const (
-	Width  = 1200
-	Height = 700
+	BaseWidth     = 1200
+	BaseHeight    = 700
+	MapX          = 180
+	BottomPadding = 110
+
+	Width  = BaseWidth + MapX
+	Height = BaseHeight + BottomPadding
 
 	Starter1DoorIndex           = 2
 	Starter1QueueJumpLimitIndex = 3
+)
+
+const (
+	hallLeft     = MapX - 135
+	hallRight    = MapX + 15
+	hallBottom   = Height - 20
+	roadLeft     = MapX - 105
+	doorWidth    = 60
+	routeX       = roadLeft + doorWidth/2
+	mainDoorY    = 140
+	sideDoorTop  = 440
+	sideDoorBot  = 487
+	sideDoorMidY = (sideDoorTop + sideDoorBot) / 2
+	zigzagLeft   = MapX + 95
+	zigzagWidth  = 47
+	zigzagX      = zigzagLeft + zigzagWidth/2.0
 )
 
 type Region struct {
@@ -38,6 +59,10 @@ type Environment struct {
 	Cashier2Region      Region
 	WasteRegion         Region
 	WaterAndSauceRegion Region
+
+	Doors         []Region // Main door, then the side door into the zigzag.
+	CutleryRegion Region
+	StairsRegion  Region
 
 	SeatOwners []int        // Indexed by seat ID - 1. A zero owner == the seat is free.
 	SeatQueue  *model.Queue // Students waiting for a seat, in request order.
@@ -77,63 +102,78 @@ const (
 
 func New(settings Settings) *Environment {
 	const (
-		laneY          = Height - 108
+		laneY          = BaseHeight - 108
 		laneTop        = laneY - 30
 		laneBottom     = laneY + 30
 		lowerPickupY   = laneBottom - 10
 		upperPaymentY  = laneTop + 10
 		deskHeight     = 60
 		upperDeskY     = laneTop - deskHeight
-		lowerZoneDepth = Height - laneBottom - 12
+		lowerZoneDepth = BaseHeight - laneBottom - 12
 	)
 
 	world := &Environment{
 		Settings:       settings,
 		OperatingPhase: OperatingBreak,
 
-		Roads: []Region{{35, 60, Width - 35, 60}, {35, 60, 60, laneBottom - 60}, {35, laneTop, Width - 35, laneBottom - laneTop}},
-		StarterRegions: [2]Region{
-			{138, laneBottom, 74, 34},
-			{238, laneBottom, 74, 34},
+		Roads: []Region{
+			{roadLeft, 60, Width - roadLeft, 60},                                                      // Outdoor road
+			{roadLeft, 120, doorWidth, mainDoorY - 120},                                               // Main door
+			{hallLeft, mainDoorY, hallRight - hallLeft, hallBottom - mainDoorY},                       // Hall down to the stairs
+			{hallRight, sideDoorTop, zigzagLeft + zigzagWidth - hallRight, sideDoorBot - sideDoorTop}, // Corridor after the side door
+			{zigzagLeft, sideDoorTop, zigzagWidth, laneBottom - sideDoorTop},                          // Down leg past the cutlery
+			{zigzagLeft, laneTop, Width - zigzagLeft, laneBottom - laneTop},                           // Service lane
 		},
-		MainRegion:          Region{344, laneBottom, 207, lowerZoneDepth},
-		CashierRegion:       Region{620, laneBottom, 105, deskHeight},
-		Cashier2Region:      Region{620, upperDeskY, 105, deskHeight},
-		WasteRegion:         Region{805, laneBottom, 270, lowerZoneDepth},
-		WaterAndSauceRegion: Region{468, upperDeskY, 50, 36},
+		Doors: []Region{
+			{roadLeft, mainDoorY - 4, doorWidth, 8},
+			{hallRight - 4, sideDoorTop, 8, sideDoorBot - sideDoorTop},
+		},
+		CutleryRegion: Region{zigzagLeft - 50, sideDoorBot + 14, 46, laneBottom - 10 - (sideDoorBot + 14)},
+		StairsRegion:  Region{hallLeft + 15, hallBottom - 80, hallRight - hallLeft - 30, 70},
+		StarterRegions: [2]Region{
+			{MapX + 138, laneBottom, 74, 34},
+			{MapX + 238, laneBottom, 74, 34},
+		},
+		MainRegion:          Region{MapX + 344, laneBottom, 207, lowerZoneDepth},
+		CashierRegion:       Region{MapX + 620, laneBottom, 105, deskHeight},
+		Cashier2Region:      Region{MapX + 620, upperDeskY, 105, deskHeight},
+		WasteRegion:         Region{MapX + 805, laneBottom, 270, lowerZoneDepth},
+		WaterAndSauceRegion: Region{MapX + 468, upperDeskY, 50, 36},
 
-		// Entrance → Starter 1
+		// Entrance → hall → side door → zigzag → Starter 1
 		Starter1Route: []agents.Point{
 			{X: Width - 20, Y: 90},
-			{X: 65, Y: 90},
-			{X: 65, Y: 140},          // door
-			{X: 65, Y: lowerPickupY}, // queue-jump limit
-			{X: 175, Y: lowerPickupY},
+			{X: routeX, Y: 90},
+			{X: routeX, Y: mainDoorY},    // door
+			{X: routeX, Y: sideDoorMidY}, // queue-jump limit, in front of the side door
+			{X: zigzagX, Y: sideDoorMidY},
+			{X: zigzagX, Y: lowerPickupY}, // cutlery
+			{X: MapX + 175, Y: lowerPickupY},
 		},
 
 		Checkout2Route: []agents.Point{
-			{X: 540, Y: lowerPickupY},
-			{X: 560, Y: lowerPickupY - 2},
-			{X: 578, Y: lowerPickupY - 10},
-			{X: 602, Y: upperPaymentY + 8},
-			{X: 620, Y: upperPaymentY},
-			{X: 670, Y: upperPaymentY},
+			{X: MapX + 540, Y: lowerPickupY},
+			{X: MapX + 560, Y: lowerPickupY - 2},
+			{X: MapX + 578, Y: lowerPickupY - 10},
+			{X: MapX + 602, Y: upperPaymentY + 8},
+			{X: MapX + 620, Y: upperPaymentY},
+			{X: MapX + 670, Y: upperPaymentY},
 		},
 
 		// Starter 1 → Starter 2
-		Starter2Route: []agents.Point{{X: 275, Y: lowerPickupY}},
+		Starter2Route: []agents.Point{{X: MapX + 275, Y: lowerPickupY}},
 
 		// Starter 2 → Main course
-		MainRoute: []agents.Point{{X: 447.5, Y: lowerPickupY}},
+		MainRoute: []agents.Point{{X: MapX + 447.5, Y: lowerPickupY}},
 
 		// Main course → Cashier
-		Checkout1Route: []agents.Point{{X: 670, Y: lowerPickupY}},
+		Checkout1Route: []agents.Point{{X: MapX + 670, Y: lowerPickupY}},
 
-		ExitRoute: []agents.Point{{X: 930, Y: laneY}, {X: Width, Y: laneY}},
+		ExitRoute: []agents.Point{{X: MapX + 930, Y: laneY}, {X: Width, Y: laneY}},
 
 		Cook: agents.StaffState{
 			Staff:    agents.StaffData{ID: 1, Role: agents.Server, ServiceTime: settings.ServiceTime},
-			Position: agents.Point{X: 447.5, Y: laneBottom + lowerZoneDepth/2},
+			Position: agents.Point{X: MapX + 447.5, Y: laneBottom + lowerZoneDepth/2},
 		},
 
 		Cashiers: [MaxCashiers]agents.StaffState{
@@ -143,7 +183,7 @@ func New(settings Settings) *Environment {
 					Role:        agents.Cashier,
 					ServiceTime: settings.PaymentTime,
 				},
-				Position: agents.Point{X: 645, Y: laneBottom + deskHeight/2},
+				Position: agents.Point{X: MapX + 645, Y: laneBottom + deskHeight/2},
 			},
 			{
 				Staff: agents.StaffData{
@@ -151,7 +191,7 @@ func New(settings Settings) *Environment {
 					Role:        agents.Cashier,
 					ServiceTime: settings.PaymentTime,
 				},
-				Position: agents.Point{X: 645, Y: upperDeskY + deskHeight/2},
+				Position: agents.Point{X: MapX + 645, Y: upperDeskY + deskHeight/2},
 			},
 		},
 

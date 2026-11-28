@@ -58,6 +58,9 @@ type LayoutSnapshot struct {
 	SeatPositions       []agents.Point
 	WasteRegion         environment.Region
 	WaterAndSauceRegion environment.Region
+	Doors               []environment.Region
+	CutleryRegion       environment.Region
+	StairsRegion        environment.Region
 	Route               []agents.Point
 	Starter2Route       []agents.Point
 	MainRoute           []agents.Point
@@ -144,6 +147,9 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 			Cashier1Region:      world.CashierRegion,
 			WasteRegion:         world.WasteRegion,
 			WaterAndSauceRegion: world.WaterAndSauceRegion,
+			Doors:               append([]environment.Region(nil), world.Doors...),
+			CutleryRegion:       world.CutleryRegion,
+			StairsRegion:        world.StairsRegion,
 			Route:               append([]agents.Point(nil), world.Starter1Route...),
 			Starter2Route:       append([]agents.Point(nil), world.Starter2Route...),
 			MainRoute:           append([]agents.Point(nil), world.MainRoute...),
@@ -340,6 +346,7 @@ func cloneSnapshot(source Snapshot) Snapshot {
 		s.Zones[i].StudentIDs = append([]int(nil), source.Zones[i].StudentIDs...)
 	}
 	s.Layout.Roads = append([]environment.Region(nil), source.Layout.Roads...)
+	s.Layout.Doors = append([]environment.Region(nil), source.Layout.Doors...)
 	s.Layout.Route = append([]agents.Point(nil), source.Layout.Route...)
 	s.Layout.Starter2Route = append([]agents.Point(nil), source.Layout.Starter2Route...)
 	s.Layout.MainRoute = append([]agents.Point(nil), source.Layout.MainRoute...)
