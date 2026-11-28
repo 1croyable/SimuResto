@@ -8,10 +8,12 @@ import (
 )
 
 const (
-	BaseWidth     = 1200
-	BaseHeight    = 700
-	MapX          = 180
-	BottomPadding = 110
+	Tile = 16 // Every region, table and seat is aligned to this grid.
+
+	BaseWidth     = 75 * Tile
+	BaseHeight    = 44 * Tile
+	MapX          = 11 * Tile
+	BottomPadding = 7 * Tile
 
 	Width  = BaseWidth + MapX
 	Height = BaseHeight + BottomPadding
@@ -21,19 +23,22 @@ const (
 )
 
 const (
-	hallLeft    = MapX - 135
-	hallRight   = MapX + 15
-	hallBottom  = Height - 20
-	roadLeft    = MapX - 105
-	doorWidth   = 60
+	hallLeft    = 3 * Tile
+	hallRight   = 12 * Tile
+	hallBottom  = Height - Tile
+	roadLeft    = 5 * Tile
+	roadTop     = 4 * Tile
+	roadBottom  = 8 * Tile
+	roadY       = (roadTop + roadBottom) / 2
+	doorWidth   = 4 * Tile
 	routeX      = roadLeft + doorWidth/2
-	mainDoorY   = 140
-	door2Top    = 440
-	door2Bottom = 487
+	mainDoorY   = 9 * Tile
+	door2Top    = 28 * Tile
+	door2Bottom = 31 * Tile
 	door2MidY   = (door2Top + door2Bottom) / 2
-	zigzagLeft  = MapX + 95
-	zigzagWidth = 47
-	zigzagX     = zigzagLeft + zigzagWidth/2.0
+	zigzagLeft  = 17 * Tile
+	zigzagWidth = 3 * Tile
+	zigzagX     = zigzagLeft + zigzagWidth/2
 )
 
 type BeforeDoor2Walls struct {
@@ -117,14 +122,14 @@ const (
 
 func New(settings Settings) *Environment {
 	const (
-		laneY          = BaseHeight - 108
-		laneTop        = laneY - 30
-		laneBottom     = laneY + 30
-		lowerPickupY   = laneBottom - 10
-		upperPaymentY  = laneTop + 10
-		deskHeight     = 60
+		laneTop        = 35 * Tile
+		laneBottom     = 39 * Tile
+		laneY          = (laneTop + laneBottom) / 2
+		lowerPickupY   = laneBottom - Tile/2
+		upperPaymentY  = laneTop + Tile/2
+		deskHeight     = 4 * Tile
 		upperDeskY     = laneTop - deskHeight
-		lowerZoneDepth = BaseHeight - laneBottom - 12
+		lowerZoneDepth = 4 * Tile
 	)
 
 	world := &Environment{
@@ -132,69 +137,69 @@ func New(settings Settings) *Environment {
 		OperatingPhase: OperatingBreak,
 
 		Roads: []Region{
-			{roadLeft, 60, Width - roadLeft, 60},                                                // Outdoor road
-			{roadLeft, 120, doorWidth, mainDoorY - 120},                                         // Main door
+			{roadLeft, roadTop, Width - roadLeft, roadBottom - roadTop},                         // Outdoor road
+			{roadLeft, roadBottom, doorWidth, mainDoorY - roadBottom},                           // Main door
 			{hallLeft, mainDoorY, hallRight - hallLeft, hallBottom - mainDoorY},                 // Hall down to the stairs
 			{hallRight, door2Top, zigzagLeft + zigzagWidth - hallRight, door2Bottom - door2Top}, // Corridor after door2
 			{zigzagLeft, door2Top, zigzagWidth, laneBottom - door2Top},                          // Down leg past the cutlery
 			{zigzagLeft, laneTop, Width - zigzagLeft, laneBottom - laneTop},                     // Service lane
 		},
 		Doors: []Region{
-			{roadLeft, mainDoorY - 4, doorWidth, 8},
-			{hallRight - 4, door2Top, 8, door2Bottom - door2Top},
+			{roadLeft, roadBottom, doorWidth, mainDoorY - roadBottom},
+			{hallRight, door2Top, Tile, door2Bottom - door2Top},
 		},
-		CutleryRegion: Region{zigzagLeft - 50, door2Bottom + 14, 46, laneBottom - 10 - (door2Bottom + 14)},
+		CutleryRegion: Region{zigzagLeft - 3*Tile, door2Bottom + Tile, 3 * Tile, laneBottom - Tile - (door2Bottom + Tile)},
 		BeforeDoor2: BeforeDoor2Walls{
-			RoadLeft: roadLeft, RoadBottom: 120,
+			RoadLeft: roadLeft, RoadBottom: roadBottom,
 			Door1Left: roadLeft, Door1Right: roadLeft + doorWidth, Door1Y: mainDoorY,
 			HallLeft: hallLeft, HallRight: hallRight,
 			Door2Top: door2Top, Door2Bottom: door2Bottom,
 		},
-		StairsRegion: Region{hallLeft + 15, hallBottom - 80, hallRight - hallLeft - 30, 70},
+		StairsRegion: Region{hallLeft + Tile, hallBottom - 5*Tile, hallRight - hallLeft - 2*Tile, 4 * Tile},
 		StarterRegions: [2]Region{
-			{MapX + 138, laneBottom, 74, 34},
-			{MapX + 238, laneBottom, 74, 34},
+			{MapX + 9*Tile, laneBottom, 5 * Tile, 2 * Tile},
+			{MapX + 15*Tile, laneBottom, 5 * Tile, 2 * Tile},
 		},
-		MainRegion:          Region{MapX + 344, laneBottom, 207, lowerZoneDepth},
-		CashierRegion:       Region{MapX + 620, laneBottom, 105, deskHeight},
-		Cashier2Region:      Region{MapX + 620, upperDeskY, 105, deskHeight},
-		WasteRegion:         Region{MapX + 805, laneBottom, 270, lowerZoneDepth},
-		WaterAndSauceRegion: Region{MapX + 468, upperDeskY, 50, 36},
+		MainRegion:          Region{MapX + 22*Tile, laneBottom, 13 * Tile, lowerZoneDepth},
+		CashierRegion:       Region{MapX + 39*Tile, laneBottom, 7 * Tile, deskHeight},
+		Cashier2Region:      Region{MapX + 39*Tile, upperDeskY, 7 * Tile, deskHeight},
+		WasteRegion:         Region{MapX + 51*Tile, laneBottom, 17 * Tile, lowerZoneDepth},
+		WaterAndSauceRegion: Region{MapX + 30*Tile, upperDeskY, 3 * Tile, 2 * Tile},
 
 		// Entrance → hall → door2 → zigzag → Starter 1
 		Starter1Route: []agents.Point{
-			{X: Width - 20, Y: 90},
-			{X: routeX, Y: 90},
+			{X: Width - Tile, Y: roadY},
+			{X: routeX, Y: roadY},
 			{X: routeX, Y: mainDoorY}, // door
 			{X: routeX, Y: door2MidY}, // queue-jump limit, in front of door2
 			{X: zigzagX, Y: door2MidY},
-			{X: zigzagX, Y: lowerPickupY}, // cutlery
-			{X: MapX + 175, Y: lowerPickupY},
+			{X: zigzagX, Y: lowerPickupY},                 // cutlery
+			{X: MapX + 11*Tile + Tile/2, Y: lowerPickupY}, // Starter 1 counter centre
 		},
 
 		Checkout2Route: []agents.Point{
-			{X: MapX + 540, Y: lowerPickupY},
-			{X: MapX + 560, Y: lowerPickupY - 2},
-			{X: MapX + 578, Y: lowerPickupY - 10},
-			{X: MapX + 602, Y: upperPaymentY + 8},
-			{X: MapX + 620, Y: upperPaymentY},
-			{X: MapX + 670, Y: upperPaymentY},
+			{X: MapX + 34*Tile, Y: lowerPickupY},
+			{X: MapX + 35*Tile + 4, Y: lowerPickupY - 2},
+			{X: MapX + 36*Tile + 6, Y: lowerPickupY - 10},
+			{X: MapX + 37*Tile + 14, Y: upperPaymentY + 16},
+			{X: MapX + 39*Tile, Y: upperPaymentY},
+			{X: MapX + 42*Tile + Tile/2, Y: upperPaymentY},
 		},
 
 		// Starter 1 → Starter 2
-		Starter2Route: []agents.Point{{X: MapX + 275, Y: lowerPickupY}},
+		Starter2Route: []agents.Point{{X: MapX + 17*Tile + Tile/2, Y: lowerPickupY}},
 
 		// Starter 2 → Main course
-		MainRoute: []agents.Point{{X: MapX + 447.5, Y: lowerPickupY}},
+		MainRoute: []agents.Point{{X: MapX + 28*Tile + Tile/2, Y: lowerPickupY}},
 
 		// Main course → Cashier
-		Checkout1Route: []agents.Point{{X: MapX + 670, Y: lowerPickupY}},
+		Checkout1Route: []agents.Point{{X: MapX + 42*Tile + Tile/2, Y: lowerPickupY}},
 
-		ExitRoute: []agents.Point{{X: MapX + 930, Y: laneY}, {X: Width, Y: laneY}},
+		ExitRoute: []agents.Point{{X: MapX + 58*Tile + Tile/2, Y: laneY}, {X: Width, Y: laneY}},
 
 		Cook: agents.StaffState{
 			Staff:    agents.StaffData{ID: 1, Role: agents.Server, ServiceTime: settings.ServiceTime},
-			Position: agents.Point{X: MapX + 447.5, Y: laneBottom + lowerZoneDepth/2},
+			Position: agents.Point{X: MapX + 28*Tile + Tile/2, Y: laneBottom + lowerZoneDepth/2},
 		},
 
 		Cashiers: [MaxCashiers]agents.StaffState{
@@ -204,7 +209,7 @@ func New(settings Settings) *Environment {
 					Role:        agents.Cashier,
 					ServiceTime: settings.PaymentTime,
 				},
-				Position: agents.Point{X: MapX + 645, Y: laneBottom + deskHeight/2},
+				Position: agents.Point{X: MapX + 40*Tile + Tile/2, Y: laneBottom + deskHeight/2},
 			},
 			{
 				Staff: agents.StaffData{
@@ -212,7 +217,7 @@ func New(settings Settings) *Environment {
 					Role:        agents.Cashier,
 					ServiceTime: settings.PaymentTime,
 				},
-				Position: agents.Point{X: MapX + 645, Y: upperDeskY + deskHeight/2},
+				Position: agents.Point{X: MapX + 40*Tile + Tile/2, Y: upperDeskY + deskHeight/2},
 			},
 		},
 

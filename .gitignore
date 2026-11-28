@@ -1,4 +1,4 @@
-# 编译生成的程序和动态库
+# Compiled binaries and shared libraries
 *.exe
 *.exe~
 *.dll
@@ -13,7 +13,7 @@
 /build/
 /dist/
 
-# 测试程序、覆盖率和性能分析文件
+# Test binaries, coverage and profiling output
 *.test
 *.out
 *.coverprofile
@@ -22,7 +22,7 @@
 !/coverage.go
 /profile.cov
 
-# 本地运行产生的报告和临时截图，保留 docs/images/ 中的文档配图
+# Local reports and temporary screenshots (docs/images/ is kept)
 /report.json
 /setup.png
 /preview.png
@@ -30,31 +30,34 @@
 /temp/
 *.log
 
-# 本地 Go 工作区和缓存
+# Local Go workspace and caches
 go.work
 go.work.sum
 /.gocache/
 /.gomodcache/
 
-# 本地环境变量，允许提交配置示例
+# Local environment variables; example files may be committed
 .env
 .env.*
 !.env.example
 !.env.sample
 
-# 编辑器配置和临时文件
+# Editor settings and swap files
 .idea/
 .vscode/
 *.swp
 *.swo
 *~
 
-# 操作系统生成的文件
+# OS-generated files
 .DS_Store
 .AppleDouble
 .LSOverride
 Thumbs.db
 Desktop.ini
 
-# 第三方依赖由 Go Modules 自动下载，不随项目提交。
+# Third-party dependencies are fetched by Go modules, not committed.
 /vendor/
+
+# Raw asset pack, only the sprites in use are committed.
+/SimuResto/Client/assets/_raw/
