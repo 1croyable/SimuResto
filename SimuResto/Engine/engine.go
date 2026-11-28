@@ -22,12 +22,17 @@ type engine struct {
 	dining             DiningLayout
 	companionArrivals  []companionArrival
 	sideLaneCompanions []*agents.StudentState //cut in line
+
+	marks                routeMarks //door1, door2, tablewareCorner
+	laneToggle           float64    // -1/1 toggle
+	memberBodyStudentIDs []int
 }
 
 func newEngine() *engine {
 	return &engine{
 		StudentAgents: make(map[int]*StudentAgent),
 		StaffAgents:   make(map[int]*StaffAgent),
+		laneToggle:    1,
 	}
 }
 

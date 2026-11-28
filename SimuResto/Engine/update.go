@@ -62,7 +62,13 @@ func (engine *engine) advanceQueue(world *environment.Environment, dt time.Durat
 	q.checkoutForkPosition = routeLength(route)
 
 	personAheadPosition := q.checkoutForkPosition + world.Settings.QueueSpacing
+
+	var personAhead *agents.StudentState
+
 	peopleAhead := 0
+
+	engine.countGroupMember(world)
+
 	queueTimeLeft := engine.advanceCompanionWalkers(world, dt, queueJumpLimitDistance(world))
 
 	// calculate one by one from the front
@@ -83,7 +89,13 @@ func (engine *engine) advanceQueue(world *environment.Environment, dt time.Durat
 				} else if student.Target == agents.TargetCashier && student.CashierIndex >= 0 {
 					leftQueue = engine.advanceAssignedCashier(world, student, id, &q, &remainingTime)
 				} else {
-					leftQueue = engine.advanceTowardCounter(world, student, id, &q, &remainingTime, personAheadPosition, peopleAhead)
+					gap := world.Settings.QueueSpacing
+
+					if personAhead != nil {
+						gap = engine.queueGap(world, personAhead, student)
+					}
+
+					leftQueue = engine.advanceTowardCounter(world, student, id, &q, &remainingTime, personAheadPosition-gap, peopleAhead)
 				}
 
 			case agents.Serving:
@@ -103,10 +115,12 @@ func (engine *engine) advanceQueue(world *environment.Environment, dt time.Durat
 			if student.Target == agents.TargetCashier && student.CashierIndex >= 0 {
 				if student.PositionAlongRoute < q.checkoutForkPosition+world.Settings.QueueSpacing {
 					personAheadPosition = student.PositionAlongRoute
+					personAhead = student
 					peopleAhead++
 				}
 			} else {
 				personAheadPosition = student.PositionAlongRoute
+				personAhead = student
 				peopleAhead++
 			}
 		}
@@ -216,7 +230,7 @@ func (engine *engine) advanceTowardCounter(
 	id int,
 	tickInfo *queueTick,
 	remainingTime *time.Duration,
-	personAheadPosition float64,
+	stopBehindAhead float64, // Furthest position allowed by the student ahead and the gap to keep.
 	peopleAhead int,
 ) bool {
 
@@ -245,15 +259,18 @@ func (engine *engine) advanceTowardCounter(
 	}
 
 	// Move while maintaining spacing from the student ahead.
-	stoppingPosition := min(counterPosition, personAheadPosition-world.Settings.QueueSpacing)
+	stoppingPosition := min(counterPosition, stopBehindAhead)
 
 	waitingForOpening := world.OperatingPhase != environment.OperatingOpen
 
 	if waitingForOpening &&
 		student.PositionAlongRoute <= tickInfo.doorPosition+0.0001 {
 
-		stoppingPosition = min(stoppingPosition, tickInfo.doorPosition)
+		radius := groupRadiusOf(engine.findStudentsGroup(world, student).Size)
+
+		stoppingPosition = min(stoppingPosition, tickInfo.doorPosition-radius)
 	}
+	stoppingPosition = max(stoppingPosition, min(student.PositionAlongRoute, counterPosition))
 
 	distance := max(0, stoppingPosition-student.PositionAlongRoute)
 

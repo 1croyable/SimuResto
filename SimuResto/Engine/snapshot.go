@@ -186,7 +186,7 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 	collected := make(map[string]int)
 	for _, student := range world.StudentStates {
 		item := StudentSnapshot{
-			Student: student.Student, Position: student.Position,
+			Student: student.Student, Position: student.DrawPosition(),
 			Status: student.Status, Target: student.Target,
 			NextWaypoint:           student.NextWaypoint,
 			PositionAlongRoute:     student.PositionAlongRoute,

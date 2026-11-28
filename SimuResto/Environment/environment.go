@@ -21,20 +21,32 @@ const (
 )
 
 const (
-	hallLeft     = MapX - 135
-	hallRight    = MapX + 15
-	hallBottom   = Height - 20
-	roadLeft     = MapX - 105
-	doorWidth    = 60
-	routeX       = roadLeft + doorWidth/2
-	mainDoorY    = 140
-	sideDoorTop  = 440
-	sideDoorBot  = 487
-	sideDoorMidY = (sideDoorTop + sideDoorBot) / 2
-	zigzagLeft   = MapX + 95
-	zigzagWidth  = 47
-	zigzagX      = zigzagLeft + zigzagWidth/2.0
+	hallLeft    = MapX - 135
+	hallRight   = MapX + 15
+	hallBottom  = Height - 20
+	roadLeft    = MapX - 105
+	doorWidth   = 60
+	routeX      = roadLeft + doorWidth/2
+	mainDoorY   = 140
+	door2Top    = 440
+	door2Bottom = 487
+	door2MidY   = (door2Top + door2Bottom) / 2
+	zigzagLeft  = MapX + 95
+	zigzagWidth = 47
+	zigzagX     = zigzagLeft + zigzagWidth/2.0
 )
+
+type BeforeDoor2Walls struct {
+	RoadLeft, RoadBottom float64 // the dining room's wall
+
+	Door1Left, Door1Right float64
+	Door1Y                float64
+
+	HallLeft, HallRight float64
+
+	Door2Top    float64
+	Door2Bottom float64
+}
 
 type Region struct {
 	X, Y, Width, Height float32
@@ -60,9 +72,10 @@ type Environment struct {
 	WasteRegion         Region
 	WaterAndSauceRegion Region
 
-	Doors         []Region // Main door, then the side door into the zigzag.
+	Doors         []Region // Main door, then door2 into the zigzag.
 	CutleryRegion Region
 	StairsRegion  Region
+	BeforeDoor2   BeforeDoor2Walls
 
 	SeatOwners []int        // Indexed by seat ID - 1. A zero owner == the seat is free.
 	SeatQueue  *model.Queue // Students waiting for a seat, in request order.
@@ -86,6 +99,8 @@ type Environment struct {
 	Sauce    SauceStation
 
 	Queue *model.Queue
+
+	Groups map[int]*agents.QueueGroup
 
 	Statistics Statistics
 
@@ -117,19 +132,25 @@ func New(settings Settings) *Environment {
 		OperatingPhase: OperatingBreak,
 
 		Roads: []Region{
-			{roadLeft, 60, Width - roadLeft, 60},                                                      // Outdoor road
-			{roadLeft, 120, doorWidth, mainDoorY - 120},                                               // Main door
-			{hallLeft, mainDoorY, hallRight - hallLeft, hallBottom - mainDoorY},                       // Hall down to the stairs
-			{hallRight, sideDoorTop, zigzagLeft + zigzagWidth - hallRight, sideDoorBot - sideDoorTop}, // Corridor after the side door
-			{zigzagLeft, sideDoorTop, zigzagWidth, laneBottom - sideDoorTop},                          // Down leg past the cutlery
-			{zigzagLeft, laneTop, Width - zigzagLeft, laneBottom - laneTop},                           // Service lane
+			{roadLeft, 60, Width - roadLeft, 60},                                                // Outdoor road
+			{roadLeft, 120, doorWidth, mainDoorY - 120},                                         // Main door
+			{hallLeft, mainDoorY, hallRight - hallLeft, hallBottom - mainDoorY},                 // Hall down to the stairs
+			{hallRight, door2Top, zigzagLeft + zigzagWidth - hallRight, door2Bottom - door2Top}, // Corridor after door2
+			{zigzagLeft, door2Top, zigzagWidth, laneBottom - door2Top},                          // Down leg past the cutlery
+			{zigzagLeft, laneTop, Width - zigzagLeft, laneBottom - laneTop},                     // Service lane
 		},
 		Doors: []Region{
 			{roadLeft, mainDoorY - 4, doorWidth, 8},
-			{hallRight - 4, sideDoorTop, 8, sideDoorBot - sideDoorTop},
+			{hallRight - 4, door2Top, 8, door2Bottom - door2Top},
 		},
-		CutleryRegion: Region{zigzagLeft - 50, sideDoorBot + 14, 46, laneBottom - 10 - (sideDoorBot + 14)},
-		StairsRegion:  Region{hallLeft + 15, hallBottom - 80, hallRight - hallLeft - 30, 70},
+		CutleryRegion: Region{zigzagLeft - 50, door2Bottom + 14, 46, laneBottom - 10 - (door2Bottom + 14)},
+		BeforeDoor2: BeforeDoor2Walls{
+			RoadLeft: roadLeft, RoadBottom: 120,
+			Door1Left: roadLeft, Door1Right: roadLeft + doorWidth, Door1Y: mainDoorY,
+			HallLeft: hallLeft, HallRight: hallRight,
+			Door2Top: door2Top, Door2Bottom: door2Bottom,
+		},
+		StairsRegion: Region{hallLeft + 15, hallBottom - 80, hallRight - hallLeft - 30, 70},
 		StarterRegions: [2]Region{
 			{MapX + 138, laneBottom, 74, 34},
 			{MapX + 238, laneBottom, 74, 34},
@@ -140,13 +161,13 @@ func New(settings Settings) *Environment {
 		WasteRegion:         Region{MapX + 805, laneBottom, 270, lowerZoneDepth},
 		WaterAndSauceRegion: Region{MapX + 468, upperDeskY, 50, 36},
 
-		// Entrance → hall → side door → zigzag → Starter 1
+		// Entrance → hall → door2 → zigzag → Starter 1
 		Starter1Route: []agents.Point{
 			{X: Width - 20, Y: 90},
 			{X: routeX, Y: 90},
-			{X: routeX, Y: mainDoorY},    // door
-			{X: routeX, Y: sideDoorMidY}, // queue-jump limit, in front of the side door
-			{X: zigzagX, Y: sideDoorMidY},
+			{X: routeX, Y: mainDoorY}, // door
+			{X: routeX, Y: door2MidY}, // queue-jump limit, in front of door2
+			{X: zigzagX, Y: door2MidY},
 			{X: zigzagX, Y: lowerPickupY}, // cutlery
 			{X: MapX + 175, Y: lowerPickupY},
 		},
@@ -265,6 +286,7 @@ func New(settings Settings) *Environment {
 	world.StudentStates = make([]agents.StudentState, 0, settings.StudentCount)
 
 	world.StudentsByID = make(map[int]*agents.StudentState, settings.StudentCount)
+	world.Groups = make(map[int]*agents.QueueGroup)
 
 	return world
 }

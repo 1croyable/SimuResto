@@ -23,13 +23,12 @@ type StudentState struct {
 	DiningRoute       []Point
 	CounterReleasedAt time.Duration // Simulated time when the student last left a service counter.
 
-	// PositionAlongRoute is measured from the U-shaped route's start in the direction of travel.
-	// Negative values place the student before the route's start.
+	// PositionAlongRoute is measured along the student's route from its start, in pixels
 	PositionAlongRoute float64
 	QueueWait          time.Duration
 	OrderedDishID      string
 
-	RemainingStarterPickup time.Duration // collecting starters may take several simulation updates
+	RemainingStarterPickup time.Duration
 
 	PlannedStarterIDs []string
 
@@ -39,6 +38,15 @@ type StudentState struct {
 	RemainingSaucePickup time.Duration
 
 	AbandonRoute []Point
+
+	MemberBody *MemberBody
+}
+
+func (studentStatus *StudentState) DrawPosition() Point {
+	if studentStatus.MemberBody != nil {
+		return studentStatus.MemberBody.Position
+	}
+	return studentStatus.Position
 }
 
 type StaffState struct {

@@ -26,6 +26,7 @@ func NewGame(world *environment.Environment) *Game {
 		panic(err)
 	}
 
+	g.engine.marks = buildRouteMarks(world)
 	g.engine.dining = newDiningLayout(world)
 	world.SeatOwners = make([]int, len(g.engine.dining.Seats))
 	g.snapshot = g.engine.buildSnapshot(world, false, Snapshot{})
@@ -73,7 +74,11 @@ func (g *Game) Step(dt time.Duration) {
 
 	cookRestocking := engine.advanceRestocking(world, dt)
 
+	// logic position update: move each student's PositionAlongRoute
 	g.engine.advanceQueue(world, dt, cookRestocking)
+
+	// cluster by group => walk in two lines => in single file. Update the student.MemberBody.Position, which is used to draw in DrawPosition()
+	g.engine.updateMemberBodies(world, dt)
 
 	g.snapshot = engine.buildSnapshot(world, g.done, g.snapshot)
 }

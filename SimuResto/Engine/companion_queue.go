@@ -87,7 +87,7 @@ func (e *engine) advanceCompanionWalkers(world *environment.Environment, dt time
 	for _, student := range e.sideLaneCompanions {
 		leaderID := student.Student.Companion.LeaderID
 		elapsed := min(dt, world.TimePassed-student.Student.ArrivalTime)
-		if elapsed > 0 && advanceCompanionWalk(world, student, elapsed, limitDistance, queueTimeLeft, companionAheadByLeader[leaderID]) {
+		if elapsed > 0 && e.advanceCompanionWalk(world, student, elapsed, limitDistance, queueTimeLeft, companionAheadByLeader[leaderID]) {
 			continue
 		}
 		stillInSideLane = append(stillInSideLane, student)
@@ -98,7 +98,7 @@ func (e *engine) advanceCompanionWalkers(world *environment.Environment, dt time
 	return queueTimeLeft
 }
 
-func advanceCompanionWalk(world *environment.Environment, student *agents.StudentState, elapsed time.Duration,
+func (e *engine) advanceCompanionWalk(world *environment.Environment, student *agents.StudentState, elapsed time.Duration,
 	limitDistance float64, queueTimeLeft map[int]time.Duration, companionAhead *agents.StudentState,
 ) bool {
 	queueIDs := world.Queue.IDs()
@@ -108,14 +108,14 @@ func advanceCompanionWalk(world *environment.Environment, student *agents.Studen
 		student.Target = agents.TargetQueueTail
 	}
 	queueSpacing := world.Settings.QueueSpacing
-	targetDistance := queueTailPosition(world, queueIDs)
+	targetDistance := e.queueTailPosition(world, queueIDs, student)
 	if student.Target == agents.TargetJoinCompanion {
 		// Keep companions already in line together and preserve their generation order.
 		for insertAfterIndex+1 < len(queueIDs) && world.StudentsByID[queueIDs[insertAfterIndex+1]].Student.Companion.LeaderID == leaderID {
 			insertAfterIndex++
 		}
 		studentAhead := world.StudentsByID[queueIDs[insertAfterIndex]]
-		targetDistance = studentAhead.PositionAlongRoute - queueSpacing
+		targetDistance = studentAhead.PositionAlongRoute - e.queueGap(world, studentAhead, student)
 	}
 	walkingDistance := world.Settings.WalkingSpeed * elapsed.Seconds()
 	if companionAhead != nil && student.Target == agents.TargetJoinCompanion {
@@ -137,7 +137,7 @@ func advanceCompanionWalk(world *environment.Environment, student *agents.Studen
 		}
 		if insertAfterIndex+1 < len(queueIDs) {
 			studentBehind := world.StudentsByID[queueIDs[insertAfterIndex+1]]
-			if studentBehind.PositionAlongRoute > targetDistance-queueSpacing+0.0001 {
+			if studentBehind.PositionAlongRoute > targetDistance-e.queueGap(world, student, studentBehind)+0.0001 {
 				// Let the front move forward while this student leaves room for the merge.
 				queueTimeLeft[studentBehind.Student.ID] = 0
 				return false
