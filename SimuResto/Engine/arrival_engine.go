@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	companionLeaderProbability = 0.1
+	companionLeaderProbability = 0.5
 	maxPendingQueueJumpLeaders = 2
 	maxCompanions              = 3
 	minCompanionDelay          = 20 * time.Second

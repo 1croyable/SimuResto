@@ -19,6 +19,7 @@ type Game struct {
 	Mode          client.ScreenMode
 	tickRemainder int64
 	showStats     bool
+	showGizmos    bool
 	frameLimiter  client.FrameLimiter
 	SettingsPage  *client.SettingsPage
 	pausedSpeed   float64
@@ -29,9 +30,14 @@ func (g *Game) Update() error {
 	clicked := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
 	x, y := ebiten.CursorPosition()
 
-	// Toggle statistics overlay
-	if (g.Mode == client.Running || g.Mode == client.Paused) && inpututil.IsKeyJustPressed(ebiten.KeyF3) {
-		g.showStats = !g.showStats
+	// Toggle the gizmos and the statistics overlay
+	if g.Mode == client.Running || g.Mode == client.Paused {
+		if inpututil.IsKeyJustPressed(ebiten.KeyF2) {
+			g.showGizmos = !g.showGizmos
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
+			g.showStats = !g.showStats
+		}
 	}
 
 	switch g.Mode {
@@ -126,12 +132,17 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	client.DrawStudents(screen, snapshot)
 
-	// F3 statistics overlay
+	// F2 gizmos
+	if g.showGizmos {
+		client.DrawGizmos(screen, snapshot)
+	}
+
+	// F3 statistics
 	if g.showStats {
 		client.DrawStats(screen, snapshot)
 	}
 
-	// Pause menu overlay
+	// Pause menu
 	if g.Mode == client.Paused {
 		client.DrawPauseMenu(screen, g.pausedSpeed)
 	}

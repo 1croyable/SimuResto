@@ -97,7 +97,7 @@ func DefaultSettings() Settings {
 		LunchArrivals: ArrivalPeriod{
 			Start:        11*time.Hour + 10*time.Minute, // 11:10
 			End:          13*time.Hour + 35*time.Minute, // 13:35
-			Peak:         11*time.Hour + 20*time.Minute, // 11:20
+			Peak:         11*time.Hour + 25*time.Minute, // 11:25
 			SigmaLeft:    20 * time.Minute,
 			SigmaRight:   35 * time.Minute,
 			UniformRatio: 0.20,

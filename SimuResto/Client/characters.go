@@ -56,15 +56,9 @@ func DrawStudents(screen *ebiten.Image, snapshot engine.Snapshot) {
 	// get visible students
 	visible := drawBuffer[:0]
 	for _, student := range snapshot.Students {
-		switch student.Status {
-		case agents.Finished, agents.Scheduled:
-			continue
-		case agents.Abandoned:
-			if !student.IsLeaving {
-				continue
-			}
+		if isOnScreen(student) {
+			visible = append(visible, student)
 		}
-		visible = append(visible, student)
 	}
 	drawBuffer = visible
 
@@ -97,6 +91,17 @@ func DrawStudents(screen *ebiten.Image, snapshot engine.Snapshot) {
 			delete(motions, id)
 		}
 	}
+}
+
+func isOnScreen(student engine.StudentSnapshot) bool {
+	switch student.Status {
+	case agents.Finished, agents.Scheduled:
+		return false
+	case agents.Abandoned:
+		return student.IsLeaving
+	}
+
+	return true
 }
 
 func updateMotion(student engine.StudentSnapshot) *studentMotion {
@@ -150,15 +155,10 @@ func drawStudent(screen *ebiten.Image, student engine.StudentSnapshot, motion *s
 	x := student.Position.X - frameWidth/2
 	y := student.Position.Y - feetOffset
 
-	alpha := float32(1)
-	if student.Status == agents.Abandoned {
-		alpha = 0.55
-	}
-
 	layer := func(sheet *ebiten.Image, variant int, tint color.RGBA) {
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Translate(x, y)
-		op.ColorScale.Scale(float32(tint.R)/255*alpha, float32(tint.G)/255*alpha, float32(tint.B)/255*alpha, alpha)
+		op.ColorScale.ScaleWithColor(tint)
 		screen.DrawImage(subImage(sheet, animationFrameInSource*frameWidth, variant*characterVariantHeight+row, frameWidth, frameHeight), op)
 	}
 
