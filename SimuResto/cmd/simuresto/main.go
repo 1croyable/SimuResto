@@ -3,6 +3,7 @@ package main
 import (
 	"image/color"
 	"log"
+	"os"
 	"time"
 
 	agents "simuresto/SimuResto/Agents"
@@ -205,6 +206,10 @@ func (g *Game) closeSimulation() {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "-batch" {
+		runBatch()
+		return
+	}
 	settings := environment.DefaultSettings()
 	game := &Game{
 		Settings: settings,
