@@ -43,10 +43,10 @@ func (g *Game) Update() error {
 	switch g.Mode {
 	case client.Home:
 		if clicked {
-			if client.MenuButtonHit(x, y, client.Button1Y) {
+			if client.HomeStartHit(x, y) {
 				g.SettingsPage = client.NewSettingsPage(&g.Settings)
 				g.Mode = client.Configuring
-			} else if client.MenuButtonHit(x, y, client.Button2Y) {
+			} else if client.HomeQuitHit(x, y) {
 				return ebiten.Termination
 			}
 		}
@@ -76,11 +76,11 @@ func (g *Game) Update() error {
 				g.pausedSpeed = client.AdjustPauseSpeed(g.pausedSpeed, -1)
 			case client.PauseIncreaseHit(x, y):
 				g.pausedSpeed = client.AdjustPauseSpeed(g.pausedSpeed, +1)
-			case client.MenuButtonHit(x, y, client.Button1Y+65):
+			case client.PauseResumeHit(x, y):
 				g.resumeSimulation()
-			case client.MenuButtonHit(x, y, client.Button2Y+65):
+			case client.PauseRestartHit(x, y):
 				g.startSimulation()
-			case client.MenuButtonHit(x, y, client.Button3Y+65):
+			case client.PauseMainMenuHit(x, y):
 				g.closeSimulation()
 				g.Mode = client.Home
 			}
@@ -116,12 +116,12 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	screen.Fill(color.White)
 
 	if g.Mode == client.Home {
-		client.DrawMenu(screen, client.Home)
+		client.DrawHomeScreen(screen)
 		return
 	}
 
 	if g.Mode == client.Configuring {
-		client.DrawMenu(screen, client.Home)
+		client.DrawHomeScreen(screen)
 		g.SettingsPage.Draw(screen)
 		return
 	}

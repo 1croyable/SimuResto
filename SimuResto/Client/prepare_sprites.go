@@ -10,7 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/tiles/*.png assets/props/*.png assets/characters/*.png
+//go:embed assets/tiles/*.png assets/props/*.png assets/characters/*.png assets/widgets/*.png assets/widgets/*.ttf
 var assetFiles embed.FS
 
 type spriteSet struct {

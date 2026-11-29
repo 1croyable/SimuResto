@@ -18,41 +18,41 @@ const (
 )
 
 type Settings struct {
-	StartTime time.Duration // Simulation start time.
+	StartTime time.Duration `group:"Time"`
 
 	// Students
-	StudentCount int
-	BasePatience time.Duration
+	StudentCount int           `group:"Students"`
+	BasePatience time.Duration `group:"Students"`
 
 	// Movement and queues
-	QueueSpacing float64
-	WalkingSpeed float64 // Map units per simulated second.
+	QueueSpacing float64 `group:"Movement"`
+	WalkingSpeed float64 `group:"Movement"` // Map units / simulated second
 
 	// Simulation timing and rendering
-	FramesPerSecond int
-	TicksPerSecond  int
+	FramesPerSecond int `group:"Display"`
+	TicksPerSecond  int `group:"Display"`
 
 	// Staff and service
-	Cashiers        int
-	ServiceTime     time.Duration
-	RestockDuration time.Duration
+	Cashiers        int           `group:"Counters"`
+	ServiceTime     time.Duration `group:"Time"`
+	RestockDuration time.Duration `group:"Time"`
 
-	PaymentTime time.Duration
+	PaymentTime time.Duration `group:"Time"`
 
-	ChoiceTemperature float64 // food selection
+	ChoiceTemperature float64 `group:"Students"` // food selection
 
 	// Dining and sauce station
-	MinDiningTime time.Duration
-	MaxDiningTime time.Duration
-	SaucePortions int
-	SauceCapacity int // length of queue of sauce
+	MinDiningTime time.Duration `group:"Time"`
+	MaxDiningTime time.Duration `group:"Time"`
+	SaucePortions int           `group:"Counters"`
+	SauceCapacity int           `group:"Counters"` // length of queue of sauce
 
-	Lunch  OpeningHours
-	Dinner OpeningHours
+	Lunch  OpeningHours `group:"Lunch"`
+	Dinner OpeningHours `group:"Dinner"`
 
-	LunchArrivals  ArrivalPeriod
-	DinnerArrivals ArrivalPeriod
-	DinnerShare    float64 // Fraction of StudentCount assigned to dinner.
+	LunchArrivals  ArrivalPeriod `group:"Lunch"`
+	DinnerArrivals ArrivalPeriod `group:"Dinner"`
+	DinnerShare    float64       `group:"Dinner"`
 }
 
 type OpeningHours struct {
@@ -119,6 +119,7 @@ func DefaultSettings() Settings {
 // used for UI
 type SettingField struct {
 	Key   string
+	Group string
 	Label string
 	Value string
 	Hint  string
@@ -127,55 +128,57 @@ type SettingField struct {
 var durationType = reflect.TypeOf(time.Duration(0))
 
 func (s Settings) Fields() []SettingField {
-	fields := make([]SettingField, 0, 40)
-	var walk func(reflect.Value, string)
-	walk = func(v reflect.Value, prefix string) {
-		typ := v.Type()
-		for i := 0; i < v.NumField(); i++ {
-			spec := typ.Field(i)
+	return collectFields(make([]SettingField, 0, 40), reflect.ValueOf(s), "", "")
+}
 
-			if !spec.IsExported() {
-				continue
-			}
+// collectFields adds every editable field
+func collectFields(fields []SettingField, value reflect.Value, prefix, group string) []SettingField {
+	typ := value.Type()
+	for i := 0; i < value.NumField(); i++ {
+		spec := typ.Field(i)
 
-			value := v.Field(i)
-			key := spec.Name
-
-			if prefix != "" {
-				key = prefix + "." + key
-			}
-
-			if value.Kind() == reflect.Struct {
-				walk(value, key)
-				continue
-			}
-			entry := SettingField{Key: key, Label: prettySettingName(key)}
-
-			switch {
-			case value.Type() == durationType:
-				if clockSetting(key) {
-					d := time.Duration(value.Int())
-					entry.Value = fmt.Sprintf("%02d:%02d", int(d/time.Hour), int((d%time.Hour)/time.Minute))
-					entry.Hint = "HH:MM"
-				} else {
-					entry.Value = time.Duration(value.Int()).String()
-					entry.Hint = "duration: 10m / 2s"
-				}
-			case value.Kind() == reflect.Int, value.Kind() == reflect.Int64:
-				entry.Value = strconv.FormatInt(value.Int(), 10)
-				entry.Hint = "integer"
-			case value.Kind() == reflect.Float64:
-				entry.Value = strconv.FormatFloat(value.Float(), 'f', -1, 64)
-				entry.Hint = "decimal"
-			default:
-				continue
-			}
-
-			fields = append(fields, entry)
+		if !spec.IsExported() {
+			continue
 		}
-	}
 
-	walk(reflect.ValueOf(s), "")
+		value := value.Field(i)
+		key := spec.Name
+		if tag, tagged := spec.Tag.Lookup("group"); tagged {
+			group = tag
+		}
+
+		if prefix != "" {
+			key = prefix + "." + key
+		}
+
+		if value.Kind() == reflect.Struct {
+			fields = collectFields(fields, value, key, group)
+			continue
+		}
+		entry := SettingField{Key: key, Group: group, Label: prettySettingName(key)}
+
+		switch {
+		case value.Type() == durationType:
+			if clockSetting(key) {
+				d := time.Duration(value.Int())
+				entry.Value = fmt.Sprintf("%02d:%02d", int(d/time.Hour), int((d%time.Hour)/time.Minute))
+				entry.Hint = "HH:MM"
+			} else {
+				entry.Value = time.Duration(value.Int()).String()
+				entry.Hint = "duration: 10m / 2s"
+			}
+		case value.Kind() == reflect.Int, value.Kind() == reflect.Int64:
+			entry.Value = strconv.FormatInt(value.Int(), 10)
+			entry.Hint = "integer"
+		case value.Kind() == reflect.Float64:
+			entry.Value = strconv.FormatFloat(value.Float(), 'f', -1, 64)
+			entry.Hint = "decimal"
+		default:
+			continue
+		}
+
+		fields = append(fields, entry)
+	}
 	return fields
 }
 

@@ -2,7 +2,7 @@ package client
 
 import (
 	"fmt"
-	"image/color"
+	"slices"
 	"strings"
 
 	environment "simuresto/SimuResto/Environment"
@@ -13,43 +13,99 @@ import (
 )
 
 type SettingsPage struct {
-	settings      *environment.Settings
-	backup        environment.Settings
-	fields        []environment.SettingField
-	active        int
-	firstVisible  int
+	settings *environment.Settings
+	backup   environment.Settings
+	fields   []environment.SettingField
+	groups   []string
+	folded   map[string]bool
+
+	active int // fields of the value being edited, or -1
+
+	firstVisible  int // rows are group headers
 	buffer        string
 	replaceOnType bool
 	errorMessage  string
 }
 
-const (
-	configX     = 170 + menuDX
-	configY     = 28 + menuDY
-	configW     = 860
-	configH     = 644
-	configRowsY = 137 + menuDY
-	configRowH  = 29
-	configRows  = 14
+type settingsRow struct {
+	group string
+	field int // Index into fields
+}
 
-	configSaveX   = 405 + menuDX
-	configCancelX = 640 + menuDX
-	configButtonY = 602 + menuDY
-	configButtonW = 170
-	configButtonH = 45
+var groupIcons = map[string]int{
+	"Time": 0, "Students": 1, "Counters": 2, "Movement": 3, "Display": 4, "Lunch": 5, "Dinner": 6,
+}
+
+const (
+	groupIndent = 28
+	iconSize    = 16
+)
+
+var (
+	configPanel  = centredRect((screenHeight-700)/2, 880, 700)
+	configRowsY  = configPanel.Y + 134
+	configRowH   = 30
+	configRows   = 14
+	configTable  = widgetRect{X: configPanel.X + 24, Y: configRowsY, W: configPanel.W - 48, H: configRows * configRowH}
+	configValueX = configPanel.X + 500
+	configSave   = widgetRect{X: configPanel.centreX() - 230, Y: configPanel.Y + 622, W: 220, H: 56}
+	configCancel = widgetRect{X: configPanel.centreX() + 10, Y: configPanel.Y + 622, W: 220, H: 56}
 )
 
 func NewSettingsPage(settings *environment.Settings) *SettingsPage {
-	return &SettingsPage{
+	page := &SettingsPage{
 		settings: settings,
 		backup:   *settings,
 		fields:   settings.Fields(),
+		folded:   map[string]bool{},
 		active:   -1,
 	}
+
+	for _, field := range page.fields {
+		if !page.folded[field.Group] {
+			page.groups = append(page.groups, field.Group)
+			page.folded[field.Group] = true
+		}
+	}
+	return page
 }
 
-func pointInRect(px, py, x, y, width, height int) bool {
-	return px >= x && py >= y && px < x+width && py < y+height
+// rows lists what the table shows
+func (p *SettingsPage) rows() []settingsRow {
+	var rows []settingsRow
+	for _, group := range p.groups {
+		rows = append(rows, settingsRow{group: group, field: -1})
+		if p.folded[group] {
+			continue
+		}
+		for i, field := range p.fields {
+			if field.Group == group {
+				rows = append(rows, settingsRow{group: group, field: i})
+			}
+		}
+	}
+	return rows
+}
+
+func (p *SettingsPage) fieldOrder() []int {
+	var order []int
+	for _, group := range p.groups {
+		for i, field := range p.fields {
+			if field.Group == group {
+				order = append(order, i)
+			}
+		}
+	}
+	return order
+}
+
+func (p *SettingsPage) step(direction int) {
+	order := p.fieldOrder()
+	position := slices.Index(order, p.active)
+	if position < 0 && direction < 0 {
+		position = 0
+	}
+	p.focus(order[(position+direction+len(order))%len(order)])
 }
 
 // Commit the edited string through Environment.Settings.SetField.
@@ -77,15 +133,36 @@ func (p *SettingsPage) focus(index int) {
 	p.active = index
 	p.buffer = p.fields[index].Value
 	p.replaceOnType = true
-	if index < p.firstVisible {
-		p.firstVisible = index
+
+	// unfold
+	p.folded[p.fields[index].Group] = false
+	row := slices.IndexFunc(p.rows(), func(r settingsRow) bool { return r.field == index })
+
+	if row < p.firstVisible {
+		p.firstVisible = row
 	}
-	if index >= p.firstVisible+configRows {
-		p.firstVisible = index - configRows + 1
+
+	if row >= p.firstVisible+configRows {
+		p.firstVisible = row - configRows + 1
 	}
 }
 
-// Update returns (saved, canceled). Only Save begins the simulation.
+// clickRow folds or unfolds a group
+func (p *SettingsPage) clickRow(row settingsRow) {
+	if row.field >= 0 {
+		p.focus(row.field)
+		return
+	}
+
+	if p.active >= 0 && p.fields[p.active].Group == row.group {
+		if !p.commit() {
+			return
+		}
+		p.active = -1
+	}
+	p.folded[row.group] = !p.folded[row.group]
+}
+
 func (p *SettingsPage) Update() (bool, bool) {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		*p.settings = p.backup
@@ -98,12 +175,14 @@ func (p *SettingsPage) Update() (bool, bool) {
 	} else if wheelY < 0 {
 		p.firstVisible += 3
 	}
-	p.firstVisible = max(0, min(p.firstVisible, max(0, len(p.fields)-configRows)))
+
+	rows := p.rows()
+	p.firstVisible = max(0, min(p.firstVisible, len(rows)-configRows))
 
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		x, y := ebiten.CursorPosition()
 
-		if pointInRect(x, y, configSaveX, configButtonY, configButtonW, configButtonH) {
+		if configSave.contains(x, y) {
 			if !p.commit() {
 				return false, false
 			}
@@ -114,28 +193,25 @@ func (p *SettingsPage) Update() (bool, bool) {
 			return true, false
 		}
 
-		if pointInRect(x, y, configCancelX, configButtonY, configButtonW, configButtonH) {
+		if configCancel.contains(x, y) {
 			*p.settings = p.backup
 			return false, true
 		}
 
-		if pointInRect(x, y, configX+24, configRowsY, configW-48, configRows*configRowH) {
-			index := p.firstVisible + (y-configRowsY)/configRowH
-			p.focus(index)
+		if configTable.contains(x, y) {
+			if index := p.firstVisible + (y-configRowsY)/configRowH; index < len(rows) {
+				p.clickRow(rows[index])
+			}
 		}
 	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyTab) ||
 		inpututil.IsKeyJustPressed(ebiten.KeyArrowDown) {
-		p.focus((p.active + 1) % len(p.fields))
+		p.step(+1)
 	} else if inpututil.IsKeyJustPressed(ebiten.KeyArrowUp) {
-		index := p.active - 1
-		if index < 0 {
-			index = len(p.fields) - 1
-		}
-		p.focus(index)
+		p.step(-1)
 	} else if inpututil.IsKeyJustPressed(ebiten.KeyEnter) && p.active >= 0 {
-		p.focus((p.active + 1) % len(p.fields))
+		p.step(+1)
 	}
 
 	if p.active < 0 {
@@ -177,66 +253,106 @@ func (p *SettingsPage) Update() (bool, bool) {
 }
 
 func (p *SettingsPage) Draw(screen *ebiten.Image) {
-	vector.FillRect(screen, 0, 0, environment.Width, environment.Height,
-		color.RGBA{R: 21, G: 30, B: 49, A: 195}, false)
+	w := widgetSprites()
+	vector.FillRect(screen, 0, 0, screenWidth, screenHeight, overlay, false)
+	drawPanel(screen, configPanel, "Simulation settings", 64)
 
-	vector.FillRect(screen, configX, configY, configW, configH,
-		color.RGBA{R: 240, G: 242, B: 248, A: 255}, false)
-	vector.FillRect(screen, configX, configY, configW, 70,
-		color.RGBA{R: 35, G: 57, B: 88, A: 255}, false)
+	left := configTable.X + 20
+	drawTextCentred(screen, "Click a category to open it  ·  Click a value to edit  ·  Tab / Enter: next field  ·  Wheel: scroll",
+		w.smallFace, configPanel.centreX(), configPanel.Y+88, textMuted)
+	drawTextLeft(screen, "Parameter", w.smallFace, left, configRowsY-14, textMuted)
+	drawTextLeft(screen, "Value", w.smallFace, configValueX+12, configRowsY-14, textMuted)
 
-	DrawMenuText(screen, "SIMULATION SETTINGS", configX+330, configY+22)
-	DrawMenuText(screen, "Click a value to edit  |  Tab / Enter: next field  |  Mouse wheel: scroll", configX+170, configY+51)
-	DrawMenuText(screen, "PARAMETER", configX+50, configRowsY-19)
-	DrawMenuText(screen, "VALUE", configX+530, configRowsY-19)
-
-	for row := 0; row < configRows; row++ {
-		index := p.firstVisible + row
-		if index >= len(p.fields) {
+	rows := p.rows()
+	for line := range configRows {
+		if p.firstVisible+line >= len(rows) {
 			break
 		}
-		field := p.fields[index]
-		y := configRowsY + row*configRowH
-		fill := color.RGBA{R: 222, G: 231, B: 243, A: 255}
-		if index%2 == 1 {
-			fill = color.RGBA{R: 232, G: 238, B: 246, A: 255}
+		row := rows[p.firstVisible+line]
+		y := configRowsY + line*configRowH
+		if row.field < 0 {
+			p.drawGroupHeader(screen, row.group, left, y)
+		} else {
+			p.drawFieldRow(screen, row.field, left+groupIndent, y)
 		}
-		if index == p.active {
-			fill = color.RGBA{R: 169, G: 211, B: 254, A: 255}
-		}
-		vector.FillRect(screen, configX+24, float32(y), configW-48, configRowH-2, fill, false)
-		vector.FillRect(screen, configX+497, float32(y+2), 282, configRowH-6,
-			color.White, false)
-
-		DrawMenuText(screen, field.Label, configX+43, y+7)
-		value := field.Value
-		if index == p.active {
-			value = p.buffer
-		}
-		if len(value) > 38 {
-			value = value[:38]
-		}
-		DrawMenuText(screen, value, configX+512, y+7)
 	}
 
-	DrawMenuText(screen, fmt.Sprintf("Fields %d - %d of %d",
-		p.firstVisible+1, min(p.firstVisible+configRows, len(p.fields)), len(p.fields)),
-		configX+42, configY+523)
+	infoY := configTable.Y + configTable.H + 20
 	if p.active >= 0 {
-		DrawMenuText(screen, "Format: "+p.fields[p.active].Hint, configX+290, configY+523)
+		drawTextLeft(screen, "Format: "+p.fields[p.active].Hint, w.smallFace, left, infoY, textMuted)
 	}
 	if p.errorMessage != "" {
 		message := p.errorMessage
 		if len(message) > 103 {
 			message = message[:103]
 		}
-		DrawMenuText(screen, message, configX+42, configY+548)
+		drawTextLeft(screen, message, w.smallFace, left, infoY+24, textError)
 	}
 
-	vector.FillRect(screen, configSaveX, configButtonY, configButtonW, configButtonH,
-		color.RGBA{R: 110, G: 200, B: 128, A: 255}, false)
-	vector.FillRect(screen, configCancelX, configButtonY, configButtonW, configButtonH,
-		color.RGBA{R: 229, G: 144, B: 131, A: 255}, false)
-	DrawMenuText(screen, "SAVE & START", configSaveX+35, configButtonY+14)
-	DrawMenuText(screen, "CANCEL", configCancelX+62, configButtonY+14)
+	drawButton(screen, configSave, "Save & Start", greenButton)
+	drawButton(screen, configCancel, "Cancel", lightButton)
+}
+
+func (p *SettingsPage) drawGroupHeader(screen *ebiten.Image, group string, left, y int) {
+	w := widgetSprites()
+	centreY := y + configRowH/2
+	vector.FillRect(screen, float32(configTable.X), float32(y+1), float32(configTable.W), float32(configRowH-2), groupBand, false)
+
+	drawFoldArrow(screen, left, centreY, p.folded[group])
+	icon := groupIcons[group] * iconSize
+	drawSprite(screen, subImage(w.settingsIcons, icon, 0, iconSize, iconSize), float32(left+14), float32(centreY-iconSize/2))
+	drawTextLeft(screen, group, w.buttonFace, left+40, centreY, textDark)
+
+	count := 0
+	for _, field := range p.fields {
+		if field.Group == group {
+			count++
+		}
+	}
+	drawTextLeft(screen, fmt.Sprintf("%d settings", count), w.smallFace, configValueX+12, centreY, textMuted)
+}
+
+func (p *SettingsPage) drawFieldRow(screen *ebiten.Image, index int, left, y int) {
+	w := widgetSprites()
+	field := p.fields[index]
+	centreY := y + configRowH/2
+
+	if index == p.active {
+		vector.FillRect(screen, float32(configTable.X), float32(y), float32(configTable.W), float32(configRowH), rowActive, false)
+	}
+
+	label := field.Label
+
+	if strings.Contains(field.Key, ".") {
+		label = strings.TrimPrefix(strings.TrimPrefix(label, field.Group+" / "), field.Group+" ")
+	}
+
+	drawTextLeft(screen, label, w.bodyFace, left, centreY, textDark)
+
+	box := widgetRect{X: configValueX, Y: y + 3, W: configTable.X + configTable.W - 12 - configValueX, H: configRowH - 6}
+
+	drawInputBox(screen, box)
+
+	value := field.Value
+
+	if index == p.active {
+		value = p.buffer + "|"
+	}
+
+	if len(value) > 38 {
+		value = value[:38]
+	}
+
+	drawTextLeft(screen, value, w.bodyFace, box.X+12, centreY, textDark)
+}
+
+func drawFoldArrow(screen *ebiten.Image, x, centreY int, folded bool) {
+	const size = 5
+	for i := range size {
+		if folded {
+			vector.FillRect(screen, float32(x+i), float32(centreY-size+1+i), 1, float32(2*(size-i)-1), textDark, false)
+		} else {
+			vector.FillRect(screen, float32(x-1+i), float32(centreY-size/2+i), float32(2*(size-i)-1), 1, textDark, false)
+		}
+	}
 }
