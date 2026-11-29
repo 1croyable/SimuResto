@@ -58,3 +58,28 @@ type StaffState struct {
 	ServiceTimeLeft time.Duration
 	ServiceDuration time.Duration
 }
+
+func CarriesTray(status StudentStatus, target StudentTarget, meal Meal) bool {
+	switch {
+	case !meal.HasFood():
+		return false
+	case status == Dining, status == Abandoned:
+		return false
+	case status == Walking && target == TargetExit:
+		return false
+	}
+	return true
+}
+
+func SeatedFacing(status StudentStatus, seatID int, seatFacings []Vector) (facing Vector, seated bool) {
+	facing = Vector{}
+	seated = false
+
+	if status != Dining || seatID <= 0 || seatID > len(seatFacings) {
+		return facing, seated
+	}
+
+	facing = seatFacings[seatID-1]
+
+	return facing, true
+}

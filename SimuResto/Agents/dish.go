@@ -28,3 +28,7 @@ type Meal struct {
 	Starters []Dish
 	Main     *Dish
 }
+
+func (meal Meal) HasFood() bool {
+	return len(meal.Starters) > 0 || meal.Main != nil
+}

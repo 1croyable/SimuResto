@@ -66,6 +66,8 @@ type LayoutSnapshot struct {
 	FridgeRegion        environment.Region
 	FruitRegion         environment.Region
 	Walls               []environment.Region
+	KitchenRegion       environment.Region
+	KitchenDoors        []environment.Region
 	Route               []agents.Point
 	Starter2Route       []agents.Point
 	MainRoute           []agents.Point
@@ -158,6 +160,8 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 			FridgeRegion:        world.FridgeRegion,
 			FruitRegion:         world.FruitRegion,
 			Walls:               world.Walls,
+			KitchenRegion:       world.KitchenRegion,
+			KitchenDoors:        append([]environment.Region(nil), world.KitchenDoors...),
 			Route:               append([]agents.Point(nil), world.Starter1Route...),
 			Starter2Route:       append([]agents.Point(nil), world.Starter2Route...),
 			MainRoute:           append([]agents.Point(nil), world.MainRoute...),
@@ -370,6 +374,7 @@ func cloneSnapshot(source Snapshot) Snapshot {
 	}
 	s.Layout.Roads = append([]environment.Region(nil), source.Layout.Roads...)
 	s.Layout.Doors = append([]environment.Region(nil), source.Layout.Doors...)
+	s.Layout.KitchenDoors = append([]environment.Region(nil), source.Layout.KitchenDoors...)
 	s.Layout.Route = append([]agents.Point(nil), source.Layout.Route...)
 	s.Layout.Starter2Route = append([]agents.Point(nil), source.Layout.Starter2Route...)
 	s.Layout.MainRoute = append([]agents.Point(nil), source.Layout.MainRoute...)

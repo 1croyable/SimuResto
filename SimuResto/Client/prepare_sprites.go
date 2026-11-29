@@ -17,6 +17,9 @@ type spriteSet struct {
 	floorYellow, floorSidewalk, floorAsphalt, wallWood *ebiten.Image
 	fridge, fruit, bread, bush, plant, stairs          *ebiten.Image
 
+	tray        *ebiten.Image
+	kitchenDoor *ebiten.Image
+
 	// each variant is 64px tall and 24 frames wide.
 	bodies, eyes, outfitTops, outfitLegs, hair, staff *ebiten.Image
 	staffSit                                          *ebiten.Image // 32px row per staff, 6 frames facing right, 6 left
@@ -34,6 +37,8 @@ var sprites = sync.OnceValue(func() *spriteSet {
 		bush:          loadSprite("props/bush.png"),
 		plant:         loadSprite("props/plant.png"),
 		stairs:        loadSprite("props/stairs.png"),
+		tray:          loadSprite("props/tray.png"),
+		kitchenDoor:   loadSprite("props/kitchen_door.png"),
 		bodies:        loadSprite("characters/bodies.png"),
 		eyes:          loadSprite("characters/eyes.png"),
 		outfitTops:    loadSprite("characters/outfit_tops.png"),

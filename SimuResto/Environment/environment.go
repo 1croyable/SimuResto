@@ -85,6 +85,9 @@ type Environment struct {
 	Walls         []Region
 	BeforeDoor2   BeforeDoor2Walls
 
+	KitchenRegion Region
+	KitchenDoors  []Region
+
 	SeatOwners []int        // Indexed by seat ID - 1. A zero owner == the seat is free.
 	SeatQueue  *model.Queue // Students waiting for a seat, in request order.
 
@@ -144,9 +147,10 @@ func New(settings Settings) *Environment {
 		passageLeft    = lowerChairLeft + Tile  // Students walk up from the desks to the dining room here.
 		trayWallLeft   = passageLeft + 2*Tile   // Separates the desks from the tray return.
 
-		// The upper desk sits in the lower row of the two-tile wall and reaches one tile into the lane.
-		// A table runs left from it under the wall; the cashier sits in the wall row right of the desk,
-		// with the wall behind and one wall tile beyond.
+		kitchenLeft  = hallRight + 2*Tile // Right of the two-tile wall beside the hall.
+		kitchenRight = trayWallLeft + 2*Tile
+		kitchenTop   = laneBottom + lowerZoneDepth + 2*Tile
+
 		upperDeskLeft  = fridgeLeft - 2*Tile
 		upperTableLeft = starter2Left + 4*Tile // Out to Starter 2's third pan.
 		upperChairLeft = upperDeskLeft + 2*Tile
@@ -197,10 +201,16 @@ func New(settings Settings) *Environment {
 			{zigzagLeft + zigzagWidth, dividerTop, upperDeskLeft - (zigzagLeft + zigzagWidth), 2 * Tile},
 			{upperDeskLeft, dividerTop, upperWallEnd - upperDeskLeft, Tile},
 			{upperWallEnd - Tile, dividerTop + Tile, Tile, Tile},
-			{trayWallLeft, dividerTop, 2 * Tile, laneBottom + lowerZoneDepth - dividerTop},
+			{trayWallLeft, dividerTop, 2 * Tile, kitchenTop - dividerTop},
 		},
 		WasteRegion:         Region{MapX + 51*Tile, laneBottom, 17 * Tile, lowerZoneDepth},
 		WaterAndSauceRegion: Region{MapX + 17*Tile, laneTop - 4*Tile, 3 * Tile, 2 * Tile},
+
+		KitchenRegion: Region{kitchenLeft, kitchenTop, kitchenRight - kitchenLeft, Height - kitchenTop},
+		KitchenDoors: []Region{
+			{starter2Left - Tile, kitchenTop, 2 * Tile, 2 * Tile}, // Between the two starter counters
+			{mainLeft + 3*Tile, kitchenTop, 2 * Tile, 2 * Tile},   // Behind the middle of the main course
+		},
 
 		// Entrance → hall → door2 → zigzag → Starter 1
 		Starter1Route: []agents.Point{

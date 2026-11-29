@@ -52,6 +52,13 @@ var (
 	binLid   = color.RGBA{R: 128, G: 136, B: 146, A: 255}
 
 	sauceStationColor = color.RGBA{R: 70, G: 113, B: 140, A: 255}
+
+	kitchenWall      = color.RGBA{R: 196, G: 202, B: 210, A: 255}
+	kitchenWallShine = color.RGBA{R: 224, G: 228, B: 234, A: 255}
+	kitchenRoof      = color.RGBA{R: 88, G: 94, B: 104, A: 255}
+	kitchenRoofSeam  = color.RGBA{R: 74, G: 80, B: 90, A: 255}
+	kitchenRoofLip   = color.RGBA{R: 128, G: 134, B: 144, A: 255}
+	fanBlade         = color.RGBA{R: 52, G: 56, B: 64, A: 255}
 )
 
 var (
@@ -68,7 +75,8 @@ func buildStaticBackground(layout engine.LayoutSnapshot) *ebiten.Image {
 	drawStreet(img, layout)
 	drawFloors(img, layout, hall, inside)
 	drawWalls(img, layout, hall, inside)
-	drawPlants(img, hall, inside)
+	drawKitchen(img, layout.KitchenRegion, layout.KitchenDoors)
+	drawPlants(img, hall, inside, layout.KitchenRegion)
 	drawStairs(img, layout.StairsRegion)
 
 	drawCutlery(img, layout.CutleryRegion)
@@ -162,6 +170,9 @@ func drawFloors(img *ebiten.Image, layout engine.LayoutSnapshot, hall, inside en
 	tileFill(img, floor, hall.X, hall.Y, hall.Width, hall.Height)
 	tileFill(img, floor, hall.X+hall.Width, hall.Y, tile, hall.Height) // Under the dividing wall and door2.
 	tileFill(img, floor, inside.X, inside.Y, inside.Width, inside.Height)
+
+	kitchen, back := layout.KitchenRegion, inside.Y+inside.Height
+	tileFill(img, floor, kitchen.X, back, kitchen.Width, kitchen.Y-back)
 	for _, door := range layout.Doors {
 		tileFill(img, floor, door.X, door.Y, door.Width, door.Height)
 	}
@@ -196,23 +207,74 @@ func drawWalls(img *ebiten.Image, layout engine.LayoutSnapshot, hall, inside env
 		vector.StrokeRect(img, x, front.Y+4, 2*tile, 14, 1, wallDark, false)
 		vector.StrokeLine(img, x+tile, front.Y+4, x+tile, front.Y+18, 1, wallDark, false)
 	}
+
 	back := inside.Y + inside.Height
-	band(inside.X-tile, back, inside.Width+tile, tile)
+	kitchenRight := layout.KitchenRegion.X + layout.KitchenRegion.Width
+
+	band(kitchenRight, back, environment.Width-kitchenRight, tile)
+
 	for _, wall := range layout.Walls {
 		band(wall.X, wall.Y, wall.Width, wall.Height)
 	}
 }
 
-func drawPlants(img *ebiten.Image, hall, inside environment.Region) {
+func drawPlants(img *ebiten.Image, hall, inside, kitchen environment.Region) {
 	s := sprites()
-	// Left strip outside the hall, and the strip below the building.
+
 	for y := hall.Y; y+2*tile <= hall.Y+hall.Height; y += 6 * tile {
 		drawSprite(img, s.bush, 0, y)
 	}
-	for x := inside.X + tile; x+2*tile <= inside.X+inside.Width; x += 8 * tile {
+
+	for x := kitchen.X + kitchen.Width + tile; x+2*tile <= inside.X+inside.Width; x += 8 * tile {
 		drawSprite(img, s.bush, x, inside.Y+inside.Height+3*tile)
 		drawSprite(img, s.plant, x+5*tile, inside.Y+inside.Height+4*tile)
 	}
+}
+
+func drawKitchen(img *ebiten.Image, kitchen environment.Region, doors []environment.Region) {
+	s := sprites()
+
+	front := environment.Region{X: kitchen.X, Y: kitchen.Y, Width: kitchen.Width, Height: 2 * tile}
+
+	vector.FillRect(img, front.X, front.Y, front.Width, front.Height, kitchenWall, false)
+	vector.FillRect(img, front.X, front.Y, front.Width, 2, kitchenWallShine, false)
+	vector.FillRect(img, front.X, front.Y+front.Height/2, front.Width, 1, kitchenWallShine, false)
+
+	for x := front.X + tile; x < front.X+front.Width; x += tile {
+		vector.StrokeLine(img, x, front.Y, x, front.Y+front.Height, 1, steel, false)
+	}
+
+	vector.FillRect(img, front.X, front.Y+front.Height-3, front.Width, 3, steelDark, false)
+	vector.StrokeRect(img, front.X, front.Y, front.Width, front.Height, 1, steelDark, false)
+
+	for _, door := range doors {
+		drawSprite(img, s.kitchenDoor, door.X, door.Y)
+	}
+
+	roof := environment.Region{X: kitchen.X, Y: front.Y + front.Height, Width: kitchen.Width, Height: kitchen.Height - front.Height}
+	vector.FillRect(img, roof.X, roof.Y, roof.Width, roof.Height, kitchenRoof, false)
+	for x := roof.X + 2*tile; x < roof.X+roof.Width; x += 2 * tile {
+		vector.StrokeLine(img, x, roof.Y, x, roof.Y+roof.Height, 1, kitchenRoofSeam, false)
+	}
+	vector.FillRect(img, roof.X, roof.Y, roof.Width, 3, kitchenRoofLip, false)
+
+	for _, door := range doors {
+		drawExtractorFan(img, door.X+door.Width/2, roof.Y+tile+tile/2)
+	}
+	ebitenutil.DebugPrintAt(img, "Kitchen", int(roof.X)+8, int(roof.Y)+tile)
+}
+
+func drawExtractorFan(img *ebiten.Image, cx, cy float32) {
+	const half = tile - 2
+	vector.FillRect(img, cx-half, cy-half, 2*half, 2*half, steel, false)
+	vector.StrokeRect(img, cx-half, cy-half, 2*half, 2*half, 1, steelDark, false)
+	vector.FillCircle(img, cx, cy, half-3, steelDark, false)
+	for i := range 4 {
+		angle := float64(i)*math.Pi/2 + math.Pi/8
+		dx, dy := float32(math.Cos(angle))*(half-4), float32(math.Sin(angle))*(half-4)
+		vector.StrokeLine(img, cx, cy, cx+dx, cy+dy, 3, fanBlade, false)
+	}
+	vector.FillCircle(img, cx, cy, 2, steel, false)
 }
 
 func drawStairs(img *ebiten.Image, region environment.Region) {

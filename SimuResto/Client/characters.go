@@ -9,7 +9,6 @@ import (
 	engine "simuresto/SimuResto/Engine"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 const (
@@ -72,18 +71,26 @@ func DrawStudents(screen *ebiten.Image, snapshot engine.Snapshot) {
 		return a.Student.ID - b.Student.ID
 	})
 
-	// draw student
+	// Trays on the table center
+	for _, student := range visible {
+		if trayCentre, onTable := trayOnTableCentre(snapshot.Layout, student); onTable {
+			drawTray(screen, trayCentre, student.Meal)
+		}
+	}
+
+	// Students
 	for _, student := range visible {
 		motion := updateMotion(student)
-		drawStudent(screen, student, motion)
-
-		// draw main meal in the hand
-		// TODO: draw the spirit of the main meal, following the direction of students
-		isWalkingToExit := student.Status == agents.Walking && student.Target == agents.TargetExit
-		if student.Meal.Main != nil && !isWalkingToExit {
-			x, y := float32(student.Position.X), float32(student.Position.Y)
-			vector.FillCircle(screen, x+7, y-6, 2.5, color.RGBA{R: 90, G: 190, B: 90, A: 255}, true)
+		if facing, seated := agents.SeatedFacing(student.Status, student.SeatID, seatFacingsOf(snapshot.Layout)); seated {
+			motion.faceDirection = directionOf(facing.X, facing.Y)
 		}
+
+		// The carried tray
+		if agents.CarriesTray(student.Status, student.Target, student.Meal) {
+			drawTray(screen, trayInHandCentre(student.Position, motion.faceDirection), student.Meal)
+		}
+
+		drawStudent(screen, student, motion)
 	}
 
 	for id, motion := range motions {
