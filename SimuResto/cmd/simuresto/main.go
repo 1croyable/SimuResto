@@ -23,9 +23,13 @@ type Game struct {
 	frameLimiter  client.FrameLimiter
 	SettingsPage  *client.SettingsPage
 	pausedSpeed   float64
+
+	windowWidth int
 }
 
 func (g *Game) Update() error {
+	g.keepWindowShape()
+
 	// process mouse button
 	clicked := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
 	x, y := ebiten.CursorPosition()
@@ -179,13 +183,40 @@ func (g *Game) closeSimulation() {
 	g.tickRemainder = 0
 }
 
+func (g *Game) keepWindowShape() {
+	if ebiten.IsFullscreen() || ebiten.IsWindowMaximized() {
+		return
+	}
+
+	width, height := ebiten.WindowSize()
+
+	if width == g.windowWidth {
+		width = height * environment.Width / environment.Height
+	} else {
+		height = width * environment.Height / environment.Width
+	}
+
+	g.windowWidth = width
+	if w, h := ebiten.WindowSize(); w != width || h != height {
+		ebiten.SetWindowSize(width, height)
+	}
+}
+
+func fittedWindowSize() (int, int) {
+	screenWidth, screenHeight := ebiten.Monitor().Size()
+
+	scale := min(1, 0.95*float64(screenWidth)/environment.Width, 0.85*float64(screenHeight)/environment.Height)
+
+	return int(environment.Width * scale), int(environment.Height * scale)
+}
+
 func main() {
 	settings := environment.DefaultSettings()
 	game := &Game{
 		Settings: settings,
 		Mode:     client.Home,
 	}
-	ebiten.SetWindowSize(environment.Width, environment.Height)
+	ebiten.SetWindowSize(fittedWindowSize())
 	ebiten.SetWindowTitle("SimuResto")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetTPS(settings.TicksPerSecond)
