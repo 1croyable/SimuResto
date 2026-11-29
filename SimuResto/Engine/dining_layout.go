@@ -151,53 +151,83 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 	}
 
 	layout.obstacles = append(layout.obstacles, sauce, world.Cashier2Region, world.CashierRegion)
+	layout.obstacles = append(layout.obstacles, world.Walls...)
+
 	xs := make([]float64, 0, len(leftCounts)+rightColumns+3)
 	for i := range len(leftCounts) + 1 {
 		xs = append(xs, float64(left.X+float32(i)*leftStride))
 	}
+
 	xs = append(xs, aisleX)
 	leftColumns := len(xs)
 	for i := range rightColumns + 1 {
 		xs = append(xs, float64(right.X+float32(i)*rightStride))
 	}
+
 	top := float64(window.Y + window.Height + tile/2)
 	bottom := float64(right.Y + right.Height - tile/2)
+
 	ys := []float64{top}
 	for i := 1; i < rows; i++ {
 		ys = append(ys, float64(rowY(i)-rowStride/2))
 	}
+
 	queueY := float64(sauce.Y) - tile/2
 	grid := make(map[agents.Point]int)
+
 	layout.addAisles(grid, xs[:leftColumns], append(slices.Clone(ys), queueY-tile, queueY, bottom))
 	layout.addAisles(grid, xs[leftColumns-1:], append(ys, bottom))
+
 	for _, entry := range entries {
 		layout.connectSeat(entry.index, entry.direction)
 	}
 
 	layout.SauceEntrance = grid[agents.Point{X: aisleX, Y: queueY}]
 	layout.SauceExit = grid[agents.Point{X: aisleX, Y: queueY - tile}]
+
 	lower := world.Checkout1Route[len(world.Checkout1Route)-1]
 	upper := world.Checkout2Route[len(world.Checkout2Route)-1]
+
 	exit := world.ExitRoute[0]
+
 	tray := agents.Point{X: exit.X, Y: float64(world.WasteRegion.Y + world.WasteRegion.Height/2)}
+
 	bottomLeft := grid[agents.Point{X: aisleX, Y: bottom}]
-	upperTurn := layout.addNode(agents.Point{X: aisleX, Y: upper.Y})
-	exitTurn := layout.addNode(agents.Point{X: aisleX, Y: exit.Y})
-	lowerTurn := layout.addNode(agents.Point{X: aisleX, Y: lower.Y})
-	wasteTurn := layout.addNode(exit)
+
+	// After paying, students walk straight up the passage right of the lower desk.
+	passageX := float64(world.CashierRegion.X + world.CashierRegion.Width + tile)
+	passage, ok := grid[agents.Point{X: passageX, Y: bottom}]
+	if !ok {
+		panic("no dining aisle above the passage from the cash desks")
+	}
+
+	upperTurn := layout.addNode(agents.Point{X: passageX, Y: upper.Y})
+	lowerTurn := layout.addNode(agents.Point{X: passageX, Y: lower.Y})
 	layout.CheckoutNodes[0] = layout.addNode(lower)
 	layout.CheckoutNodes[1] = layout.addNode(upper)
-	layout.TrayReturn = layout.addNode(tray)
-	layout.link(bottomLeft, upperTurn)
+	layout.link(passage, upperTurn)
 	layout.link(upperTurn, layout.CheckoutNodes[1])
-	layout.link(upperTurn, exitTurn)
-	layout.link(exitTurn, lowerTurn)
+	layout.link(upperTurn, lowerTurn)
 	layout.link(lowerTurn, layout.CheckoutNodes[0])
+
+	// The tray return is reached from the dining room, right of the wall beside the desks.
+	exitX := float64(right.X)
+	exitTurn := layout.addNode(agents.Point{X: exitX, Y: exit.Y})
+	wasteTurn := layout.addNode(exit)
+
+	layout.TrayReturn = layout.addNode(tray)
+	layout.link(grid[agents.Point{X: exitX, Y: bottom}], exitTurn)
 	layout.link(exitTurn, wasteTurn)
 	layout.link(wasteTurn, layout.TrayReturn)
 
 	rightEdge := float64(right.X + right.Width)
-	layout.buildWaitingLoop(bottomLeft, grid[agents.Point{X: rightEdge, Y: bottom}],
-		grid[agents.Point{X: rightEdge, Y: top}], grid[agents.Point{X: aisleX, Y: top}])
+
+	layout.buildWaitingLoop(
+		bottomLeft,
+		grid[agents.Point{X: rightEdge, Y: bottom}],
+		grid[agents.Point{X: rightEdge, Y: top}],
+		grid[agents.Point{X: aisleX, Y: top}],
+	)
+
 	return layout
 }

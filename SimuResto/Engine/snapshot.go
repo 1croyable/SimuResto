@@ -22,6 +22,8 @@ type StudentSnapshot struct {
 	SeatID                 int
 	CounterReleasedAt      time.Duration
 	Meal                   agents.Meal
+	LookAt                 agents.Point // Where a waiting group member faces, when Looking.
+	Looking                bool
 	IsLeaving              bool
 }
 
@@ -61,6 +63,9 @@ type LayoutSnapshot struct {
 	Doors               []environment.Region
 	CutleryRegion       environment.Region
 	StairsRegion        environment.Region
+	FridgeRegion        environment.Region
+	FruitRegion         environment.Region
+	Walls               []environment.Region
 	Route               []agents.Point
 	Starter2Route       []agents.Point
 	MainRoute           []agents.Point
@@ -150,6 +155,9 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 			Doors:               append([]environment.Region(nil), world.Doors...),
 			CutleryRegion:       world.CutleryRegion,
 			StairsRegion:        world.StairsRegion,
+			FridgeRegion:        world.FridgeRegion,
+			FruitRegion:         world.FruitRegion,
+			Walls:               world.Walls,
 			Route:               append([]agents.Point(nil), world.Starter1Route...),
 			Starter2Route:       append([]agents.Point(nil), world.Starter2Route...),
 			MainRoute:           append([]agents.Point(nil), world.MainRoute...),
@@ -200,15 +208,23 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 			Meal:                   agents.Meal{Starters: append([]agents.Dish(nil), student.Meal.Starters...)},
 			IsLeaving:              len(student.AbandonRoute) > 0,
 		}
+		if body := student.MemberBody; body != nil {
+			item.LookAt = body.LookAt
+			item.Looking = body.Looking
+		}
+
 		if student.Meal.Main != nil {
 			main := *student.Meal.Main
 			item.Meal.Main = &main
 			collected[main.ID]++
 		}
+
 		for _, dish := range student.Meal.Starters {
 			collected[dish.ID]++
 		}
+
 		s.Students = append(s.Students, item)
+
 		switch student.Status {
 		case agents.Scheduled:
 			s.Metrics.Scheduled++
@@ -223,9 +239,11 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 			s.Metrics.Admitted++
 		}
 	}
+
 	for _, dish := range world.Menu {
 		s.Stock = append(s.Stock, StockSnapshot{Dish: dish, Collected: collected[dish.ID]})
 	}
+
 	zoneIndex := make(map[agents.StudentTarget]int)
 	for _, id := range s.Queue.StudentIDs {
 		student, exists := world.StudentsByID[id]
@@ -241,9 +259,11 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 		}
 		s.Zones[i].StudentIDs = append(s.Zones[i].StudentIDs, id)
 	}
+
 	for k, v := range previous.PeakOccupancy {
 		s.PeakOccupancy[k] = v
 	}
+
 	for _, z := range s.Zones {
 		if len(z.StudentIDs) > s.PeakOccupancy[z.Target] {
 			s.PeakOccupancy[z.Target] = len(z.StudentIDs)
@@ -251,12 +271,15 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 	}
 
 	counterNames := []string{"Starter 1", "Starter 2", "Main", "Cashier"}
+
 	counters := []environment.CounterStatistics{
 		world.Statistics.StarterCounters[0], world.Statistics.StarterCounters[1],
 		world.Statistics.MainCounter, world.Statistics.CashierCounter,
 	}
+
 	var totalWait time.Duration
 	served := 0
+
 	for i, c := range counters {
 		s.Metrics.AverageWaitByCounter[counterNames[i]] = averageCounterWait(c)
 		s.Metrics.MaxWaitByCounter[counterNames[i]] = c.MaxWaitTime

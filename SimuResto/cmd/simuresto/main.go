@@ -5,14 +5,12 @@ import (
 	"log"
 	"time"
 
-	agents "simuresto/SimuResto/Agents"
 	client "simuresto/SimuResto/Client"
 	engine "simuresto/SimuResto/Engine"
 	environment "simuresto/SimuResto/Environment"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 type Game struct {
@@ -126,41 +124,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	snapshot := g.Simulation.Snapshot()
 	client.DrawFloorplan(screen, snapshot)
 
-	// Students
-	for _, student := range snapshot.Students {
-		var fill color.RGBA
-		switch student.Status {
-		case agents.Finished, agents.Scheduled:
-			continue
-
-		case agents.Abandoned:
-			fill = color.RGBA{R: 140, G: 140, B: 140, A: 255}
-
-			if !student.IsLeaving {
-				continue
-			}
-
-		case agents.Serving, agents.Paying:
-			fill = color.RGBA{R: 225, G: 140, B: 45, A: 255}
-
-		default:
-			fill = student.Student.Companion.Color
-			if fill.A == 0 {
-				fill = color.RGBA{R: 65, G: 140, B: 220, A: 255}
-			}
-		}
-
-		x, y := float32(student.Position.X), float32(student.Position.Y)
-		vector.FillCircle(screen, x, y, 6, fill, true)
-
-		// Show a green indicator when carrying a main course.
-		isWalkingToExit := student.Status == agents.Walking &&
-			student.Target == agents.TargetExit
-
-		if student.Meal.Main != nil && !isWalkingToExit {
-			vector.FillCircle(screen, x+8, y, 3, color.RGBA{R: 90, G: 190, B: 90, A: 255}, true)
-		}
-	}
+	client.DrawStudents(screen, snapshot)
 
 	// F3 statistics overlay
 	if g.showStats {

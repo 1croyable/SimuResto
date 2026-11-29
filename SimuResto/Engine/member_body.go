@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"cmp"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	agents "simuresto/SimuResto/Agents"
@@ -34,6 +36,9 @@ const (
 
 	releaseDist    = 0.5
 	separationIter = 2
+
+	hallSpread  = 1.3 // Groups stand wider when in the hall than the road.
+	hallPacking = 0.7 // and closer to each other
 )
 
 type routeMarks struct {
@@ -128,7 +133,13 @@ func (e *engine) queueGap(world *environment.Environment, ahead, follower *agent
 	followerGroup := e.findStudentsGroup(world, follower)
 	radiusAhead := groupRadiusOf(e.findStudentsGroup(world, ahead).Size)
 	radiusFollower := groupRadiusOf(followerGroup.Size)
-	return radiusAhead + radiusFollower + followerGroup.Gap
+
+	gap := radiusAhead + radiusFollower + followerGroup.Gap
+	if ahead.PositionAlongRoute > e.marks.door1 {
+		gap *= hallPacking
+	}
+
+	return gap
 }
 
 // studentPointOnTheRoadPiece returns the point at a distance along the route and the direction there.
@@ -252,7 +263,14 @@ func (e *engine) memberBodyStep(world *environment.Environment, memberBodyStuden
 			dx, dy := anchor.X-body.Position.X, anchor.Y-body.Position.Y
 			distance := math.Hypot(dx, dy)
 
-			if slack := distance - ropeLength(max(1, e.findStudentsGroup(world, student).Size)); slack > 0.5 {
+			size := e.findStudentsGroup(world, student).Size
+			rope := ropeLength(max(1, size))
+			if position > e.marks.door1 {
+				rope *= hallSpread
+			}
+			body.LookAt, body.Looking = anchor, body.Waiting && size > 1
+
+			if slack := distance - rope; slack > 0.5 {
 				speed := min(maxSpeed, ropeStiffness*slack)
 				velocity = agents.Point{X: dx / distance * speed, Y: dy / distance * speed}
 				body.Fidgeting = false
@@ -262,6 +280,7 @@ func (e *engine) memberBodyStep(world *environment.Environment, memberBodyStuden
 
 		default:
 			// follow the two lanes, then the single-file line.
+			body.Looking = false
 			target := student.Position
 
 			if position < e.marks.tablewareCorner {
@@ -290,14 +309,25 @@ func (e *engine) memberBodyStep(world *environment.Environment, memberBodyStuden
 	}
 
 	// Collisions
+	bodies := make([]*agents.MemberBody, len(memberBodyStudentIDs))
+	for i, id := range memberBodyStudentIDs {
+		bodies[i] = world.StudentsByID[id].MemberBody
+	}
+
 	for range separationIter {
-		for i := range memberBodyStudentIDs {
-			a := world.StudentsByID[memberBodyStudentIDs[i]].MemberBody
-			for j := i + 1; j < len(memberBodyStudentIDs); j++ {
-				b := world.StudentsByID[memberBodyStudentIDs[j]].MemberBody
+		slices.SortFunc(bodies, func(a, b *agents.MemberBody) int {
+			return cmp.Compare(a.Position.X, b.Position.X)
+		})
+
+		for i, a := range bodies {
+			for _, b := range bodies[i+1:] {
 				dx, dy := b.Position.X-a.Position.X, b.Position.Y-a.Position.Y
 
-				if math.Abs(dx) >= 2*bodyRadius || math.Abs(dy) >= 2*bodyRadius {
+				if dx >= 2*bodyRadius {
+					break
+				}
+
+				if math.Abs(dy) >= 2*bodyRadius {
 					continue
 				}
 

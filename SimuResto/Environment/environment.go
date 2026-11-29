@@ -80,6 +80,9 @@ type Environment struct {
 	Doors         []Region // Main door, then door2 into the zigzag.
 	CutleryRegion Region
 	StairsRegion  Region
+	FridgeRegion  Region
+	FruitRegion   Region
+	Walls         []Region
 	BeforeDoor2   BeforeDoor2Walls
 
 	SeatOwners []int        // Indexed by seat ID - 1. A zero owner == the seat is free.
@@ -126,10 +129,32 @@ func New(settings Settings) *Environment {
 		laneBottom     = 39 * Tile
 		laneY          = (laneTop + laneBottom) / 2
 		lowerPickupY   = laneBottom - Tile/2
-		upperPaymentY  = laneTop + Tile/2
-		deskHeight     = 4 * Tile
-		upperDeskY     = laneTop - deskHeight
+		upperPaymentY  = laneTop + Tile + Tile/2 // Below the tile the upper desk sticks out into the lane.
 		lowerZoneDepth = 4 * Tile
+		dividerTop     = laneTop - 2*Tile // Two-tile wall between the serving line and the dining room.
+
+		// Serving line, left to right: Starter 1, Starter 2, fruit, main course, fridge, lower desk.
+		starter1Left   = MapX + 9*Tile
+		starter2Left   = starter1Left + 6*Tile
+		fruitLeft      = starter2Left + 6*Tile
+		mainLeft       = fruitLeft + 2*Tile
+		fridgeLeft     = mainLeft + 8*Tile
+		lowerDeskLeft  = fridgeLeft + 3*Tile
+		lowerChairLeft = lowerDeskLeft + 3*Tile // The cashier sits right of the register.
+		passageLeft    = lowerChairLeft + Tile  // Students walk up from the desks to the dining room here.
+		trayWallLeft   = passageLeft + 2*Tile   // Separates the desks from the tray return.
+
+		// The upper desk sits in the lower row of the two-tile wall and reaches one tile into the lane.
+		// A table runs left from it under the wall; the cashier sits in the wall row right of the desk,
+		// with the wall behind and one wall tile beyond.
+		upperDeskLeft  = fridgeLeft - 2*Tile
+		upperTableLeft = starter2Left + 4*Tile // Out to Starter 2's third pan.
+		upperChairLeft = upperDeskLeft + 2*Tile
+		upperWallEnd   = upperChairLeft + 2*Tile
+
+		// Students pay in front of the registers.
+		lowerCashierX = lowerChairLeft - 12
+		upperCashierX = upperDeskLeft + Tile
 	)
 
 	world := &Environment{
@@ -146,7 +171,7 @@ func New(settings Settings) *Environment {
 		},
 		Doors: []Region{
 			{roadLeft, roadBottom, doorWidth, mainDoorY - roadBottom},
-			{hallRight, door2Top, Tile, door2Bottom - door2Top},
+			{hallRight, door2Top, 2 * Tile, door2Bottom - door2Top}, // Through the two-tile wall
 		},
 		CutleryRegion: Region{zigzagLeft - 3*Tile, door2Bottom + Tile, 3 * Tile, laneBottom - Tile - (door2Bottom + Tile)},
 		BeforeDoor2: BeforeDoor2Walls{
@@ -157,14 +182,25 @@ func New(settings Settings) *Environment {
 		},
 		StairsRegion: Region{hallLeft + Tile, hallBottom - 5*Tile, hallRight - hallLeft - 2*Tile, 4 * Tile},
 		StarterRegions: [2]Region{
-			{MapX + 9*Tile, laneBottom, 5 * Tile, 2 * Tile},
-			{MapX + 15*Tile, laneBottom, 5 * Tile, 2 * Tile},
+			{starter1Left, laneBottom, 6 * Tile, 2 * Tile},
+			{starter2Left, laneBottom, 6 * Tile, 2 * Tile},
 		},
-		MainRegion:          Region{MapX + 22*Tile, laneBottom, 13 * Tile, lowerZoneDepth},
-		CashierRegion:       Region{MapX + 39*Tile, laneBottom, 7 * Tile, deskHeight},
-		Cashier2Region:      Region{MapX + 39*Tile, upperDeskY, 7 * Tile, deskHeight},
+		FruitRegion:  Region{fruitLeft, laneBottom, 2 * Tile, 2 * Tile},
+		MainRegion:   Region{mainLeft, laneBottom, 8 * Tile, lowerZoneDepth},
+		FridgeRegion: Region{fridgeLeft, laneBottom, 3 * Tile, 2 * Tile},
+		// Each cash desk ends with the cashier's chair.
+		CashierRegion: Region{lowerDeskLeft, laneBottom, 4 * Tile, 2 * Tile},
+		// Bounds of the table, the desk, the cashier's chair and the wall above them.
+		Cashier2Region: Region{upperTableLeft, dividerTop, upperWallEnd - upperTableLeft, 3 * Tile},
+		Walls: []Region{
+			{hallRight + 2*Tile, door2Bottom, zigzagLeft - (hallRight + 2*Tile), Tile},
+			{zigzagLeft + zigzagWidth, dividerTop, upperDeskLeft - (zigzagLeft + zigzagWidth), 2 * Tile},
+			{upperDeskLeft, dividerTop, upperWallEnd - upperDeskLeft, Tile},
+			{upperWallEnd - Tile, dividerTop + Tile, Tile, Tile},
+			{trayWallLeft, dividerTop, 2 * Tile, laneBottom + lowerZoneDepth - dividerTop},
+		},
 		WasteRegion:         Region{MapX + 51*Tile, laneBottom, 17 * Tile, lowerZoneDepth},
-		WaterAndSauceRegion: Region{MapX + 30*Tile, upperDeskY, 3 * Tile, 2 * Tile},
+		WaterAndSauceRegion: Region{MapX + 17*Tile, laneTop - 4*Tile, 3 * Tile, 2 * Tile},
 
 		// Entrance → hall → door2 → zigzag → Starter 1
 		Starter1Route: []agents.Point{
@@ -173,33 +209,32 @@ func New(settings Settings) *Environment {
 			{X: routeX, Y: mainDoorY}, // door
 			{X: routeX, Y: door2MidY}, // queue-jump limit, in front of door2
 			{X: zigzagX, Y: door2MidY},
-			{X: zigzagX, Y: lowerPickupY},                 // cutlery
-			{X: MapX + 11*Tile + Tile/2, Y: lowerPickupY}, // Starter 1 counter centre
+			{X: zigzagX, Y: lowerPickupY},               // cutlery
+			{X: starter1Left + 3*Tile, Y: lowerPickupY}, // Starter 1 counter centre
 		},
 
 		Checkout2Route: []agents.Point{
-			{X: MapX + 34*Tile, Y: lowerPickupY},
-			{X: MapX + 35*Tile + 4, Y: lowerPickupY - 2},
-			{X: MapX + 36*Tile + 6, Y: lowerPickupY - 10},
-			{X: MapX + 37*Tile + 14, Y: upperPaymentY + 16},
-			{X: MapX + 39*Tile, Y: upperPaymentY},
-			{X: MapX + 42*Tile + Tile/2, Y: upperPaymentY},
+			{X: upperCashierX - 3*Tile/2, Y: lowerPickupY}, // Fork after the main course
+			{X: upperCashierX - Tile, Y: lowerPickupY - 4},
+			{X: upperCashierX - 12, Y: lowerPickupY - 12},
+			{X: upperCashierX - 6, Y: upperPaymentY + 8},
+			{X: upperCashierX, Y: upperPaymentY},
 		},
 
 		// Starter 1 → Starter 2
-		Starter2Route: []agents.Point{{X: MapX + 17*Tile + Tile/2, Y: lowerPickupY}},
+		Starter2Route: []agents.Point{{X: starter2Left + 3*Tile, Y: lowerPickupY}},
 
 		// Starter 2 → Main course
-		MainRoute: []agents.Point{{X: MapX + 28*Tile + Tile/2, Y: lowerPickupY}},
+		MainRoute: []agents.Point{{X: mainLeft + 4*Tile, Y: lowerPickupY}},
 
 		// Main course → Cashier
-		Checkout1Route: []agents.Point{{X: MapX + 42*Tile + Tile/2, Y: lowerPickupY}},
+		Checkout1Route: []agents.Point{{X: lowerCashierX, Y: lowerPickupY}},
 
 		ExitRoute: []agents.Point{{X: MapX + 58*Tile + Tile/2, Y: laneY}, {X: Width, Y: laneY}},
 
 		Cook: agents.StaffState{
 			Staff:    agents.StaffData{ID: 1, Role: agents.Server, ServiceTime: settings.ServiceTime},
-			Position: agents.Point{X: MapX + 28*Tile + Tile/2, Y: laneBottom + lowerZoneDepth/2},
+			Position: agents.Point{X: mainLeft + 4*Tile, Y: laneBottom + lowerZoneDepth - 6}, // Behind the pans
 		},
 
 		Cashiers: [MaxCashiers]agents.StaffState{
@@ -209,7 +244,7 @@ func New(settings Settings) *Environment {
 					Role:        agents.Cashier,
 					ServiceTime: settings.PaymentTime,
 				},
-				Position: agents.Point{X: MapX + 40*Tile + Tile/2, Y: laneBottom + deskHeight/2},
+				Position: agents.Point{X: lowerChairLeft + Tile/2, Y: laneBottom + 2*Tile - 4}, // On the chair
 			},
 			{
 				Staff: agents.StaffData{
@@ -217,7 +252,7 @@ func New(settings Settings) *Environment {
 					Role:        agents.Cashier,
 					ServiceTime: settings.PaymentTime,
 				},
-				Position: agents.Point{X: MapX + 40*Tile + Tile/2, Y: upperDeskY + deskHeight/2},
+				Position: agents.Point{X: upperChairLeft + Tile/2, Y: laneTop - 4}, // On the chair, in the wall row
 			},
 		},
 

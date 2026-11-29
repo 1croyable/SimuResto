@@ -40,4 +40,7 @@ type MemberBody struct {
 	Fidgeting    bool
 	FidgetTarget Point
 	FidgetIn     time.Duration
+	// members before door2 face the group's anchor.
+	LookAt  Point
+	Looking bool
 }

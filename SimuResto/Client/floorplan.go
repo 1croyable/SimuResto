@@ -1,113 +1,67 @@
 package client
 
 import (
-	"image/color"
 	"strconv"
 
 	agents "simuresto/SimuResto/Agents"
 	engine "simuresto/SimuResto/Engine"
+	environment "simuresto/SimuResto/Environment"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
-var (
-	tableColor = color.RGBA{R: 207, G: 224, B: 214, A: 255}
-	seatColor  = color.RGBA{R: 112, G: 151, B: 130, A: 255}
-)
-
-// DrawFloorplan draws the furniture and counters over the existing simulation layout.
+// prerendered background
 func DrawFloorplan(screen *ebiten.Image, snapshot engine.Snapshot) {
+	backgroundOnce.Do(func() { background = buildStaticBackground(snapshot.Layout) })
+	screen.DrawImage(background, nil)
+
 	layout := snapshot.Layout
-	roadColor := color.RGBA{R: 96, G: 96, B: 96, A: 255}
-	foodColor := color.RGBA{R: 224, G: 224, B: 224, A: 255}
-	starterColor := color.RGBA{R: 180, G: 220, B: 180, A: 255}
+	drawDoors(screen, layout, snapshot.OperatingPhase == environment.OperatingOpen)
+	drawSaucePortions(screen, layout.WaterAndSauceRegion, snapshot.SaucePortions)
+	drawWorkers(screen, snapshot.Staff)
+}
 
-	for _, road := range layout.Roads {
-		vector.FillRect(screen, road.X, road.Y, road.Width, road.Height, roadColor, false)
+func drawDoors(screen *ebiten.Image, layout engine.LayoutSnapshot, open bool) {
+	if len(layout.Doors) < 2 {
+		return
 	}
-	drawEntrance(screen, layout)
-
-	for _, region := range layout.StarterRegions {
-		vector.FillRect(screen, region.X, region.Y, region.Width, region.Height, starterColor, false)
+	door1, door2 := layout.Doors[0], layout.Doors[1]
+	// Door1 is a double door that slides apart when the canteen opens.
+	leaf := door1.Width / 2
+	if open {
+		leaf = 4
 	}
-	main := layout.MainRegion
-	vector.FillRect(screen, main.X, main.Y, main.Width, main.Height, foodColor, false)
-	drawDiningFurniture(screen, layout)
+	vector.FillRect(screen, door1.X, door1.Y+4, leaf, door1.Height-8, doorWood, false)
+	vector.FillRect(screen, door1.X+door1.Width-leaf, door1.Y+4, leaf, door1.Height-8, doorWood, false)
+	vector.StrokeRect(screen, door1.X, door1.Y, door1.Width, door1.Height, 2, wallDark, false)
+	// Door2 stays open; only its frame is drawn.
+	vector.FillRect(screen, door2.X, door2.Y, door2.Width, 3, wallDark, false)
+	vector.FillRect(screen, door2.X, door2.Y+door2.Height-3, door2.Width, 3, wallDark, false)
+}
 
-	// The pickup side faces the dining aisle, across from the checkout corridor.
-	station := layout.WaterAndSauceRegion
-	centerX := station.X + station.Width/2
-	vector.FillRect(screen, station.X, station.Y, station.Width, station.Height, color.RGBA{R: 70, G: 113, B: 140, A: 255}, false)
-	portions := strconv.Itoa(snapshot.SaucePortions)
-	ebitenutil.DebugPrintAt(screen, portions, int(centerX)-3*len(portions), int(station.Y+station.Height/2)-8)
+func drawSaucePortions(screen *ebiten.Image, station environment.Region, portions int) {
+	text := strconv.Itoa(portions)
+	ebitenutil.DebugPrintAt(screen, text, int(station.X+station.Width/2)-3*len(text), int(station.Y+station.Height/2)-8)
+}
 
-	waste := layout.WasteRegion
-	vector.FillRect(screen, waste.X, waste.Y, waste.Width, waste.Height, color.RGBA{R: 237, G: 225, B: 210, A: 255}, false)
-	if len(layout.ExitRoute) > 0 {
-		exit := layout.ExitRoute[len(layout.ExitRoute)-1]
-		ebitenutil.DebugPrintAt(screen, "Exit >", int(exit.X)-58, int(exit.Y)-8)
-	}
-
-	for _, worker := range snapshot.Staff {
-		fill := color.RGBA{R: 225, G: 140, B: 45, A: 255}
-		x, y := float32(worker.Position.X), float32(worker.Position.Y)
-		if worker.Staff.Role == agents.Cashier {
-			register := layout.Cashier1Region
-			if y < register.Y {
-				register = layout.Cashier2Region
-			}
-			vector.FillRect(screen, register.X, register.Y, register.Width, register.Height, foodColor, false)
-			if worker.StudentID == 0 {
-				fill = color.RGBA{R: 120, G: 120, B: 120, A: 255}
-			}
+func drawWorkers(screen *ebiten.Image, staff []engine.WorkerSnapshot) {
+	for _, worker := range staff {
+		if worker.Staff.Role != agents.Cashier {
+			drawStaff(screen, 0, faceUp, worker.Position)
+			continue
 		}
-		vector.FillCircle(screen, x, y, 15, fill, true)
+		drawSeatedStaff(screen, 1, faceLeft, worker.Position)
+		drawChairBack(screen, worker.Position, agents.Point{X: -1})
 	}
 }
 
-func drawEntrance(screen *ebiten.Image, layout engine.LayoutSnapshot) {
-	doorColor := color.RGBA{R: 214, G: 172, B: 110, A: 255}
-	for _, door := range layout.Doors {
-		vector.FillRect(screen, door.X, door.Y, door.Width, door.Height, doorColor, false)
+func drawChairBack(screen *ebiten.Image, position, facing agents.Point) {
+	x, y := float32(position.X), float32(position.Y)
+	if facing.Y < 0 {
+		vector.FillRect(screen, x-7, y-5, 14, 4, chairBack, false)
+		return
 	}
-
-	stairs := layout.StairsRegion
-	if stairs.Width > 0 {
-		vector.FillRect(screen, stairs.X, stairs.Y, stairs.Width, stairs.Height, color.RGBA{R: 150, G: 150, B: 150, A: 255}, false)
-		const steps = 7
-		for i := 1; i < steps; i++ {
-			y := stairs.Y + float32(i)*stairs.Height/steps
-			vector.StrokeLine(screen, stairs.X, y, stairs.X+stairs.Width, y, 2, color.RGBA{R: 110, G: 110, B: 110, A: 255}, false)
-		}
-		ebitenutil.DebugPrintAt(screen, "Stairs to 2F", int(stairs.X), int(stairs.Y)-20)
-	}
-
-	cutlery := layout.CutleryRegion
-	if cutlery.Width > 0 {
-		vector.FillRect(screen, cutlery.X, cutlery.Y, cutlery.Width, cutlery.Height, color.RGBA{R: 132, G: 104, B: 78, A: 255}, false)
-
-		silver := color.RGBA{R: 225, G: 225, B: 225, A: 255}
-
-		cx, top := cutlery.X+cutlery.Width/2, cutlery.Y+22
-		for _, dx := range [...]float32{-10, -7, -4} {
-			vector.StrokeLine(screen, cx+dx, top, cx+dx, top+10, 1.5, silver, true)
-		}
-		vector.StrokeLine(screen, cx-7, top+10, cx-7, top+34, 2, silver, true)
-		vector.FillRect(screen, cx+5, top, 4, 16, silver, false)
-		vector.StrokeLine(screen, cx+6, top+16, cx+6, top+34, 2, silver, true)
-		ebitenutil.DebugPrintAt(screen, "Cutlery", int(cx)-21, int(cutlery.Y)+2)
-	}
-}
-
-func drawDiningFurniture(screen *ebiten.Image, layout engine.LayoutSnapshot) {
-	for _, tabletop := range layout.Tabletops {
-		vector.FillRect(screen, tabletop.X, tabletop.Y, tabletop.Width, tabletop.Height, tableColor, false)
-	}
-	for _, seat := range layout.SeatPositions {
-		x, y := float32(seat.X), float32(seat.Y)
-		const size = engine.SeatSize
-		vector.FillRect(screen, x-size/2, y-size/2, size, size, seatColor, false)
-	}
+	vector.FillRect(screen, x+4, y-14, 3, 12, chairBack, false)
 }
