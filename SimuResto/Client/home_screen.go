@@ -17,26 +17,29 @@ const (
 	Configuring
 )
 
+const homeTitleY = 56
+
+const coverBrightness = 0.9
+
 var (
-	homePanel  = centredRect(screenHeight/2-180, 460, 360)
-	homeStart  = centredRect(homePanel.Y+160, 300, 60)
-	homeQuit   = centredRect(homeStart.Y+80, 300, 60)
-	homeHeader = 80
+	homeStart = centredRect(476, 341, 71)
+	homeQuit  = centredRect(homeStart.Y+homeStart.H+30, 343, 67)
 )
 
 func HomeStartHit(x, y int) bool { return homeStart.contains(x, y) }
 func HomeQuitHit(x, y int) bool  { return homeQuit.contains(x, y) }
 
 func DrawHomeScreen(screen *ebiten.Image) {
-	s := widgetSprites()
 	drawCoverBackground(screen)
 
-	drawPanel(screen, homePanel, "", homeHeader)
-	drawTextCentred(screen, "SimuResto", s.titleFace, homePanel.centreX(), homePanel.Y+homeHeader/2, color.White)
-	drawTextCentred(screen, "University canteen simulation", s.bodyFace, homePanel.centreX(), homePanel.Y+118, textMuted)
+	title := sprites().coverTitle
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(float64((screenWidth-title.Bounds().Dx())/2), homeTitleY)
+	op.ColorScale.Scale(coverBrightness, coverBrightness, coverBrightness, 1)
+	screen.DrawImage(title, op)
 
-	drawButton(screen, homeStart, "Start", greenButton)
-	drawButton(screen, homeQuit, "Quit", lightButton)
+	drawPictureButton(screen, homeStart, sprites().startButton, coverBrightness)
+	drawPictureButton(screen, homeQuit, sprites().quitButton, coverBrightness)
 }
 
 var (

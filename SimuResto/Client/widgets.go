@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"math"
 	"sync"
 
 	environment "simuresto/SimuResto/Environment"
@@ -37,7 +38,6 @@ type buttonStyle int
 const (
 	blueButton buttonStyle = iota
 	greenButton
-	redButton
 	lightButton
 )
 
@@ -69,7 +69,7 @@ type widgetSpriteSet struct {
 	input               *ebiten.Image
 	settingsIcons       *ebiten.Image
 	square, squareDown  *ebiten.Image
-	titleFace, headFace text.Face
+	headFace            text.Face
 	buttonFace          text.Face
 	bodyFace, smallFace text.Face
 	valueFace           text.Face
@@ -83,27 +83,27 @@ var widgetSprites = sync.OnceValue(func() *widgetSpriteSet {
 		raised: map[buttonStyle]*ebiten.Image{
 			blueButton:  loadSprite("widgets/button_blue.png"),
 			greenButton: loadSprite("widgets/button_green.png"),
-			redButton:   loadSprite("widgets/button_red.png"),
 			lightButton: loadSprite("widgets/button_light.png"),
 		},
+
 		pressed: map[buttonStyle]*ebiten.Image{
 			blueButton:  loadSprite("widgets/button_blue_pressed.png"),
 			greenButton: loadSprite("widgets/button_green_pressed.png"),
-			redButton:   loadSprite("widgets/button_red_pressed.png"),
 			lightButton: loadSprite("widgets/button_light_pressed.png"),
 		},
+
 		panel:         loadSprite("widgets/panel.png"),
 		panelHeader:   loadSprite("widgets/panel_header.png"),
 		input:         loadSprite("widgets/input.png"),
 		settingsIcons: loadSprite("widgets/settings_icons.png"),
 		square:        loadSprite("widgets/square_blue.png"),
 		squareDown:    loadSprite("widgets/square_blue_pressed.png"),
-		titleFace:     &text.GoTextFace{Source: future, Size: 34},
-		headFace:      &text.GoTextFace{Source: future, Size: 22},
-		buttonFace:    &text.GoTextFace{Source: future, Size: 18},
-		bodyFace:      &text.GoTextFace{Source: regular, Size: 16},
-		smallFace:     &text.GoTextFace{Source: regular, Size: 14},
-		valueFace:     &text.GoTextFace{Source: regular, Size: 22},
+
+		headFace:   &text.GoTextFace{Source: future, Size: 22},
+		buttonFace: &text.GoTextFace{Source: future, Size: 18},
+		bodyFace:   &text.GoTextFace{Source: regular, Size: 16},
+		smallFace:  &text.GoTextFace{Source: regular, Size: 14},
+		valueFace:  &text.GoTextFace{Source: regular, Size: 22},
 	}
 })
 
@@ -175,6 +175,51 @@ func buttonState(r widgetRect) (hovered, pressed bool) {
 }
 
 const hoverBrightness = 1.12
+
+const (
+	pictureButtonSink = 3    // How far a pressed picture button moves down.
+	pressedBrightness = 0.88 // A pressed picture button darkens a little.
+
+	// The soft shadow under a picture button: how far below it falls, how far it spreads, how dark it is.
+	shadowDrop    = 8
+	shadowSpread  = 4
+	shadowOpacity = 0.6
+)
+
+// drawPictureButton draws a button whose whole look, label included, is one picture, over a soft shadow:
+// lighter under the cursor, and pushed down and darker while held. brightness scales the picture's colours.
+func drawPictureButton(screen *ebiten.Image, r widgetRect, picture *ebiten.Image, brightness float32) {
+	hovered, pressed := buttonState(r)
+	drawSoftShadow(screen, picture, r.X, r.Y+shadowDrop)
+
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Translate(float64(r.X), float64(r.Y))
+	switch {
+	case pressed:
+		op.GeoM.Translate(0, pictureButtonSink)
+		brightness *= pressedBrightness
+	case hovered:
+		brightness *= hoverBrightness
+	}
+	op.ColorScale.Scale(brightness, brightness, brightness, 1)
+	screen.DrawImage(picture, op)
+}
+
+// drawSoftShadow draws the picture's outline in black at (x, y), blurred by drawing it many times
+// slightly apart, each faint, so the overlap is darkest in the middle and fades at the edges.
+func drawSoftShadow(screen, picture *ebiten.Image, x, y int) {
+	const steps = 5 // Copies across and down.
+	each := float32(1 - math.Pow(1-shadowOpacity, 1.0/(steps*steps)))
+	for i := range steps {
+		for j := range steps {
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(float64(x+(i-steps/2)*shadowSpread/2), float64(y+(j-steps/2)*shadowSpread/2))
+			op.ColorScale.Scale(0, 0, 0, each)
+			screen.DrawImage(picture, op)
+		}
+	}
+}
 
 func drawRaisedOrPressed(screen *ebiten.Image, r widgetRect, raised, pressedImage *ebiten.Image, hovered, pressed bool) widgetRect {
 	if pressed {

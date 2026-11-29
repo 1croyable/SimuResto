@@ -10,7 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/tiles/*.png assets/props/*.png assets/characters/*.png assets/widgets/*.png assets/widgets/*.ttf
+//go:embed assets/tiles/*.png assets/props/*.png assets/characters/*.png assets/widgets/*.png assets/widgets/*.ttf assets/cover/*.png
 var assetFiles embed.FS
 
 type spriteSet struct {
@@ -20,9 +20,12 @@ type spriteSet struct {
 	tray        *ebiten.Image
 	kitchenDoor *ebiten.Image
 
-	// each variant is 64px tall and 24 frames wide.
+	// homescreen
+	coverTitle, startButton, quitButton *ebiten.Image
+
+	// character, each variant is 64 * 24 px
 	bodies, eyes, outfitTops, outfitLegs, hair, staff *ebiten.Image
-	staffSit                                          *ebiten.Image // 32px row per staff, 6 frames facing right, 6 left
+	staffSit                                          *ebiten.Image
 }
 
 var sprites = sync.OnceValue(func() *spriteSet {
@@ -39,6 +42,9 @@ var sprites = sync.OnceValue(func() *spriteSet {
 		stairs:        loadSprite("props/stairs.png"),
 		tray:          loadSprite("props/tray.png"),
 		kitchenDoor:   loadSprite("props/kitchen_door.png"),
+		coverTitle:    loadSprite("cover/title.png"),
+		startButton:   loadSprite("cover/start_button.png"),
+		quitButton:    loadSprite("cover/quit_button.png"),
 		bodies:        loadSprite("characters/bodies.png"),
 		eyes:          loadSprite("characters/eyes.png"),
 		outfitTops:    loadSprite("characters/outfit_tops.png"),
