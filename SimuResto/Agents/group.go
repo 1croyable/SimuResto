@@ -36,11 +36,15 @@ type MemberBody struct {
 	LastAnchor float64
 	Waiting    bool
 	Lane       float64 // 0: still before door2; -1/1: two abreast until the cutlery corner; unused at the starters.
+
 	// When waiting, the student fidgets
 	Fidgeting    bool
 	FidgetTarget Point
 	FidgetIn     time.Duration
+
 	// members before door2 face the group's anchor.
 	LookAt  Point
 	Looking bool
+
+	YieldingToLeaver bool
 }

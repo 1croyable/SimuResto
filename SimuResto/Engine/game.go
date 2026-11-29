@@ -27,6 +27,7 @@ func NewGame(world *environment.Environment) *Game {
 	}
 
 	g.engine.marks = buildRouteMarks(world)
+	g.engine.abandonLane = buildAbandonLane(world)
 	g.engine.dining = newDiningLayout(world)
 	world.SeatOwners = make([]int, len(g.engine.dining.Seats))
 	g.snapshot = g.engine.buildSnapshot(world, false, Snapshot{})

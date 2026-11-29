@@ -6,6 +6,8 @@ type Point struct {
 	X, Y float64
 }
 
+type Vector = Point
+
 // StudentState holds properties that change during a simulation.
 type StudentState struct {
 	Student  StudentData

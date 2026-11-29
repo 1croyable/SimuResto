@@ -268,7 +268,7 @@ func drawCashDesk(img *ebiten.Image, region environment.Region, setInWall bool) 
 		chairY = desk.Y + tile/2 + 4
 	}
 
-	drawChair(img, agents.Point{X: float64(desk.X + desk.Width + tile/2), Y: float64(chairY)}, agents.Point{X: -1})
+	drawChair(img, agents.Point{X: float64(desk.X + desk.Width + tile/2), Y: float64(chairY)}, agents.Vector{X: -1})
 	drawCashRegister(img, registerX, desk.Y+desk.Height/2-1)
 	drawSprite(img, sprites().bread, breadX, breadY)
 }
@@ -363,8 +363,8 @@ func drawDiningFurniture(img *ebiten.Image, layout engine.LayoutSnapshot) {
 	}
 }
 
-func chairFacing(tops []environment.Region, seat agents.Point) agents.Point {
-	best, facing := math.Inf(1), agents.Point{Y: -1}
+func chairFacing(tops []environment.Region, seat agents.Point) agents.Vector {
+	best, facing := math.Inf(1), agents.Vector{Y: -1}
 	for _, top := range tops {
 		cx := math.Max(float64(top.X), math.Min(seat.X, float64(top.X+top.Width)))
 		cy := math.Max(float64(top.Y), math.Min(seat.Y, float64(top.Y+top.Height)))
@@ -372,16 +372,16 @@ func chairFacing(tops []environment.Region, seat agents.Point) agents.Point {
 		if d := math.Hypot(dx, dy); d < best {
 			best = d
 			if math.Abs(dx) > math.Abs(dy) {
-				facing = agents.Point{X: math.Copysign(1, dx)}
+				facing = agents.Vector{X: math.Copysign(1, dx)}
 			} else {
-				facing = agents.Point{Y: math.Copysign(1, dy)}
+				facing = agents.Vector{Y: math.Copysign(1, dy)}
 			}
 		}
 	}
 	return facing
 }
 
-func drawChair(img *ebiten.Image, seat agents.Point, facing agents.Point) {
+func drawChair(img *ebiten.Image, seat agents.Point, facing agents.Vector) {
 	const size = 12
 	x, y := float32(seat.X)-size/2, float32(seat.Y)-size/2
 	vector.FillRect(img, x, y, size, size, chairBlack, false)

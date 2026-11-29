@@ -400,7 +400,7 @@ func (engine *engine) advanceTowardCounter(
 	)
 
 	if decision.Leave {
-		abandonStudent(world, student)
+		engine.abandonStudent(world, student)
 		*remainingTime = 0
 		return true
 	}

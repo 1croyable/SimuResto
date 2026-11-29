@@ -51,7 +51,7 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 
 	type seatEntry struct {
 		index     int
-		direction agents.Point
+		direction agents.Vector
 	}
 
 	var entries []seatEntry
@@ -69,7 +69,7 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 
 	addSeat := func(table int, x, y, dx, dy float64) int {
 		index := len(layout.Seats)
-		entries = append(entries, seatEntry{index, agents.Point{X: dx, Y: dy}})
+		entries = append(entries, seatEntry{index, agents.Vector{X: dx, Y: dy}})
 		layout.Seats = append(layout.Seats, DiningSeat{Table: table, Position: agents.Point{X: x, Y: y}})
 		return index
 	}

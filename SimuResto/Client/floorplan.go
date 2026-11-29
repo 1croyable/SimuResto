@@ -53,11 +53,11 @@ func drawWorkers(screen *ebiten.Image, staff []engine.WorkerSnapshot) {
 			continue
 		}
 		drawSeatedStaff(screen, 1, faceLeft, worker.Position)
-		drawChairBack(screen, worker.Position, agents.Point{X: -1})
+		drawChairBack(screen, worker.Position, agents.Vector{X: -1})
 	}
 }
 
-func drawChairBack(screen *ebiten.Image, position, facing agents.Point) {
+func drawChairBack(screen *ebiten.Image, position agents.Point, facing agents.Vector) {
 	x, y := float32(position.X), float32(position.Y)
 	if facing.Y < 0 {
 		vector.FillRect(screen, x-7, y-5, 14, 4, chairBack, false)

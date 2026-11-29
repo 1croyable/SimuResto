@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	Tile = 16 // Every region, table and seat is aligned to this grid.
+	Tile = 16 // the width and height of each square of the grid
 
 	BaseWidth     = 75 * Tile
 	BaseHeight    = 44 * Tile

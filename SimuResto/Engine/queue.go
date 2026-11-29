@@ -104,11 +104,11 @@ func (e *engine) removeOutsideStudents(world *environment.Environment) {
 		student := world.StudentsByID[id]
 
 		if (student.Target == agents.TargetStarter1 || student.Target == agents.TargetQueueSlot) && student.PositionAlongRoute <= doorPosition+0.0001 {
-			abandonStudent(world, student)
+			e.abandonStudent(world, student)
 		}
 	}
 	for _, student := range e.sideLaneCompanions {
-		abandonStudent(world, student)
+		e.abandonStudent(world, student)
 	}
 	clear(e.sideLaneCompanions)
 	e.sideLaneCompanions = e.sideLaneCompanions[:0]

@@ -68,7 +68,7 @@ func (layout *DiningLayout) addAisles(grid map[agents.Point]int, xs, ys []float6
 	}
 }
 
-func (layout *DiningLayout) connectSeat(index int, direction agents.Point) {
+func (layout *DiningLayout) connectSeat(index int, direction agents.Vector) {
 	seat := &layout.Seats[index]
 	seat.Node = -1
 	best := math.Inf(1)

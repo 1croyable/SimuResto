@@ -12,7 +12,8 @@ import (
 )
 
 const (
-	bodyRadius        = 6.5
+	bodyRadius = 6.5
+	// keep the rope pull and collisions stable when the simulation runs fast
 	memberBodySubstep = time.Second / 30
 
 	ropeStiffness = 10.0 // Speed per unit of rope stretch, per second.
@@ -39,7 +40,16 @@ const (
 
 	hallSpread  = 1.3 // Groups stand wider when in the hall than the road.
 	hallPacking = 0.7 // and closer to each other
+
+	halfAbandonLaneWindth = 2 * bodyRadius
+	yieldLookahead        = 3 * environment.Tile // How close must a person be before I even consider giving way?
+	yieldHold             = 4.0                  // How much further must they go?
 )
+
+type leaverOnLane struct {
+	position  agents.Point
+	alongLane float64
+}
 
 type routeMarks struct {
 	door1           float64
@@ -143,14 +153,14 @@ func (e *engine) queueGap(world *environment.Environment, ahead, follower *agent
 }
 
 // studentPointOnTheRoadPiece returns the point at a distance along the route and the direction there.
-func studentPointOnTheRoadPiece(route []agents.Point, positionAlongRoute float64) (agents.Point, agents.Point) {
+func studentPointOnTheRoadPiece(route []agents.Point, positionAlongRoute float64) (agents.Point, agents.Vector) {
 	remaining := positionAlongRoute
 
 	for i := 0; i+1 < len(route); i++ {
 		a, b := route[i], route[i+1]
 		length := math.Hypot(b.X-a.X, b.Y-a.Y)
 
-		dir := agents.Point{X: (b.X - a.X) / length, Y: (b.Y - a.Y) / length}
+		dir := agents.Vector{X: (b.X - a.X) / length, Y: (b.Y - a.Y) / length}
 
 		if remaining <= length || i+2 == len(route) {
 			remaining = min(remaining, length)
@@ -159,7 +169,7 @@ func studentPointOnTheRoadPiece(route []agents.Point, positionAlongRoute float64
 
 		remaining -= length
 	}
-	return route[len(route)-1], agents.Point{}
+	return route[len(route)-1], agents.Vector{}
 }
 
 func (e *engine) updateMemberBodies(world *environment.Environment, dt time.Duration) {
@@ -214,10 +224,12 @@ func (e *engine) updateMemberBodies(world *environment.Environment, dt time.Dura
 		return
 	}
 
+	leavers := e.findLeaversOnLane(world)
+
 	steps := int((dt + memberBodySubstep - 1) / memberBodySubstep)
 	h := dt / time.Duration(steps)
 	for range steps {
-		e.memberBodyStep(world, ids, h)
+		e.memberBodyStep(world, ids, leavers, h)
 	}
 
 	// Past the cutlery corner
@@ -245,8 +257,8 @@ func randomPause() time.Duration {
 }
 
 // memberBodyStep updates student.MemberBody.Position, where each student with a body is drawn.
-func (e *engine) memberBodyStep(world *environment.Environment, memberBodyStudentIDs []int, h time.Duration) {
-	seconds := h.Seconds()
+func (e *engine) memberBodyStep(world *environment.Environment, memberBodyStudentIDs []int, leavers []leaverOnLane, substepDuration time.Duration) {
+	seconds := substepDuration.Seconds()
 	maxSpeed := world.Settings.WalkingSpeed * followSpeedup
 	route := world.Starter1Route
 
@@ -254,9 +266,17 @@ func (e *engine) memberBodyStep(world *environment.Environment, memberBodyStuden
 		student := world.StudentsByID[id]
 		body := student.MemberBody
 		position := student.PositionAlongRoute
-		var velocity agents.Point
+		var velocity agents.Vector
+
+		yieldVelocity, yielding := e.yieldToLeavers(body, leavers, maxSpeed)
+		body.YieldingToLeaver = yielding
 
 		switch {
+		case yielding:
+			velocity = yieldVelocity
+			body.Looking = false
+			body.Fidgeting = false
+
 		case position < e.marks.door2:
 			// Slack rope to the group's anchor: no pull while within its length.
 			anchor := e.anchorPoint(world, student)
@@ -272,10 +292,10 @@ func (e *engine) memberBodyStep(world *environment.Environment, memberBodyStuden
 
 			if slack := distance - rope; slack > 0.5 {
 				speed := min(maxSpeed, ropeStiffness*slack)
-				velocity = agents.Point{X: dx / distance * speed, Y: dy / distance * speed}
+				velocity = agents.Vector{X: dx / distance * speed, Y: dy / distance * speed}
 				body.Fidgeting = false
 			} else if body.Waiting {
-				velocity = fidget(body, h)
+				velocity = fidget(body, substepDuration)
 			}
 
 		default:
@@ -352,6 +372,25 @@ func (e *engine) memberBodyStep(world *environment.Environment, memberBodyStuden
 		}
 	}
 
+	for _, body := range bodies {
+		for _, leaver := range leavers {
+			dx, dy := body.Position.X-leaver.position.X, body.Position.Y-leaver.position.Y
+
+			distance := math.Hypot(dx, dy)
+			if distance >= 2*bodyRadius {
+				continue
+			}
+
+			if distance < 1e-6 {
+				dx, dy, distance = 1, 0, 1
+			}
+
+			push := 2*bodyRadius - distance
+			body.Position.X += dx / distance * push
+			body.Position.Y += dy / distance * push
+		}
+	}
+
 	for _, id := range memberBodyStudentIDs {
 		if student := world.StudentsByID[id]; student.PositionAlongRoute < e.marks.door2 {
 			e.keepInsideBeforeDoor2(world, student, student.MemberBody)
@@ -359,13 +398,85 @@ func (e *engine) memberBodyStep(world *environment.Environment, memberBodyStuden
 	}
 }
 
+func (e *engine) findLeaversOnLane(world *environment.Environment) []leaverOnLane {
+	var leavers []leaverOnLane
+
+	for i := range world.StudentStates {
+		student := &world.StudentStates[i]
+
+		if student.Status != agents.Abandoned || len(student.AbandonRoute) == 0 {
+			continue
+		}
+
+		_, alongLane, _, _ := closestPointOnRoute(e.abandonLane, student.Position)
+		leavers = append(leavers, leaverOnLane{position: student.Position, alongLane: alongLane})
+	}
+
+	return leavers
+}
+
+func (e *engine) yieldToLeavers(body *agents.MemberBody, leavers []leaverOnLane, maxSpeed float64) (yieldVelocity agents.Vector, isYielding bool) {
+	position := body.Position
+	for _, leaver := range leavers {
+		// skip leavers that are not near
+		if math.Abs(position.X-leaver.position.X) > yieldLookahead || math.Abs(position.Y-leaver.position.Y) > yieldLookahead {
+			continue
+		}
+
+		lanePoint, alongLane, dir, _ := closestPointOnRoute(e.abandonLane, position)
+		ahead := alongLane - leaver.alongLane
+		if ahead < -halfAbandonLaneWindth || ahead > yieldLookahead {
+			continue
+		}
+
+		// the sign says which side the queuer stands on
+		side := agents.Vector{X: -dir.Y, Y: dir.X}
+		offset := (position.X-lanePoint.X)*side.X + (position.Y-lanePoint.Y)*side.Y
+		inLane := halfAbandonLaneWindth
+
+		if body.YieldingToLeaver {
+			inLane += yieldHold
+		}
+
+		if math.Abs(offset) >= inLane {
+			continue
+		}
+
+		sign := 1.0
+		if offset < 0 {
+			sign = -1
+		}
+
+		// walk
+		aside := halfAbandonLaneWindth + yieldHold/2
+		target := agents.Point{X: lanePoint.X + side.X*sign*aside, Y: lanePoint.Y + side.Y*sign*aside}
+		dx, dy := target.X-position.X, target.Y-position.Y
+		distance := math.Hypot(dx, dy)
+
+		isYielding = true
+		if distance < 0.01 {
+			// Already standing aside: stay still, but keep yielding until the leaver has passed.
+			yieldVelocity = agents.Vector{}
+			return yieldVelocity, isYielding
+		}
+
+		speed := min(maxSpeed, laneStiffness*distance)
+		yieldVelocity = agents.Vector{X: dx / distance * speed, Y: dy / distance * speed}
+		return yieldVelocity, isYielding
+	}
+
+	isYielding = false
+	yieldVelocity = agents.Vector{}
+	return yieldVelocity, isYielding
+}
+
 // fidget makes a waiting student shuffle a few pixels
-func fidget(body *agents.MemberBody, h time.Duration) agents.Point {
+func fidget(body *agents.MemberBody, h time.Duration) agents.Vector {
 	if !body.Fidgeting {
 		body.FidgetIn -= h
 
 		if body.FidgetIn > 0 {
-			return agents.Point{}
+			return agents.Vector{}
 		}
 
 		angle := rand.Float64() * 2 * math.Pi
@@ -380,10 +491,10 @@ func fidget(body *agents.MemberBody, h time.Duration) agents.Point {
 	distance := math.Hypot(dx, dy)
 	if distance < 0.2 {
 		body.Fidgeting = false
-		return agents.Point{}
+		return agents.Vector{}
 	}
 
-	return agents.Point{X: dx / distance * fidgetSpeed, Y: dy / distance * fidgetSpeed}
+	return agents.Vector{X: dx / distance * fidgetSpeed, Y: dy / distance * fidgetSpeed}
 }
 
 func (e *engine) keepInsideBeforeDoor2(world *environment.Environment, student *agents.StudentState, body *agents.MemberBody) {

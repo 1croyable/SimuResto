@@ -26,6 +26,7 @@ type engine struct {
 	marks                routeMarks //door1, door2, tablewareCorner
 	laneToggle           float64    // -1/1 toggle
 	memberBodyStudentIDs []int
+	abandonLane          []agents.Point // fixed
 }
 
 func newEngine() *engine {
