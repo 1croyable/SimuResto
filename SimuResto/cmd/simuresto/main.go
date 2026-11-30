@@ -23,11 +23,22 @@ type Game struct {
 	frameLimiter  client.FrameLimiter
 	SettingsPage  *client.SettingsPage
 	pausedSpeed   float64
+	audio         *client.GameAudio
+	quitRequested bool
 
 	windowWidth int
 }
 
 func (g *Game) Update() error {
+	if g.quitRequested {
+		if !g.audio.ButtonClickPlaying() {
+			return ebiten.Termination
+		}
+		return nil
+	}
+
+	g.audio.UpdateCafeteria(g.Simulation)
+
 	g.keepWindowShape()
 
 	// process mouse button
@@ -48,25 +59,32 @@ func (g *Game) Update() error {
 	case client.Home:
 		if clicked {
 			if client.HomeStartHit(x, y) {
+				g.audio.PlayButtonClick()
+
 				g.SettingsPage = client.NewSettingsPage(&g.Settings)
 				g.Mode = client.Configuring
 			} else if client.HomeQuitHit(x, y) {
-				return ebiten.Termination
+				g.audio.PlayButtonClick()
+
+				g.quitRequested = true
 			}
 		}
 		return nil
 
 	case client.Configuring:
-		saved, canceled := g.SettingsPage.Update()
+		saved, canceled := g.SettingsPage.Update(g.audio.PlayButtonClick)
+
 		if canceled {
 			g.SettingsPage = nil
 			g.Mode = client.Home
 			return nil
 		}
+
 		if saved {
 			g.SettingsPage = nil
 			g.startSimulation()
 		}
+
 		return nil
 
 	case client.Paused:
@@ -77,14 +95,19 @@ func (g *Game) Update() error {
 		if clicked {
 			switch {
 			case client.PauseDecreaseHit(x, y):
+				g.audio.PlayButtonClick()
 				g.pausedSpeed = client.AdjustPauseSpeed(g.pausedSpeed, -1)
 			case client.PauseIncreaseHit(x, y):
+				g.audio.PlayButtonClick()
 				g.pausedSpeed = client.AdjustPauseSpeed(g.pausedSpeed, +1)
 			case client.PauseResumeHit(x, y):
+				g.audio.PlayButtonClick()
 				g.resumeSimulation()
 			case client.PauseRestartHit(x, y):
+				g.audio.PlayButtonClick()
 				g.startSimulation()
 			case client.PauseMainMenuHit(x, y):
+				g.audio.PlayButtonClick()
 				g.closeSimulation()
 				g.Mode = client.Home
 			}
@@ -212,17 +235,28 @@ func fittedWindowSize() (int, int) {
 
 func main() {
 	settings := environment.DefaultSettings()
+
+	gameAudio, err := client.NewGameAudio()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	game := &Game{
 		Settings: settings,
 		Mode:     client.Home,
+		audio:    gameAudio,
 	}
+
 	ebiten.SetWindowSize(fittedWindowSize())
 	ebiten.SetWindowTitle("SimuResto")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetTPS(settings.TicksPerSecond)
 	ebiten.SetVsyncEnabled(false)
 
-	err := ebiten.RunGame(game)
+	err = ebiten.RunGame(game)
+
+	gameAudio.Stop()
+
 	game.closeSimulation()
 	if err != nil {
 		log.Fatal(err)

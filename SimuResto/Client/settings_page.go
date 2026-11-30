@@ -163,7 +163,7 @@ func (p *SettingsPage) clickRow(row settingsRow) {
 	p.folded[row.group] = !p.folded[row.group]
 }
 
-func (p *SettingsPage) Update() (bool, bool) {
+func (p *SettingsPage) Update(playButtonClick func()) (bool, bool) {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		*p.settings = p.backup
 		return false, true
@@ -183,6 +183,7 @@ func (p *SettingsPage) Update() (bool, bool) {
 		x, y := ebiten.CursorPosition()
 
 		if configSave.contains(x, y) {
+			playButtonClick()
 			if !p.commit() {
 				return false, false
 			}
@@ -194,12 +195,17 @@ func (p *SettingsPage) Update() (bool, bool) {
 		}
 
 		if configCancel.contains(x, y) {
+			playButtonClick()
 			*p.settings = p.backup
 			return false, true
 		}
 
 		if configTable.contains(x, y) {
 			if index := p.firstVisible + (y-configRowsY)/configRowH; index < len(rows) {
+				if rows[index].field < 0 {
+					playButtonClick()
+				}
+
 				p.clickRow(rows[index])
 			}
 		}
