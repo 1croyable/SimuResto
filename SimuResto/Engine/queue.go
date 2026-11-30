@@ -36,7 +36,7 @@ func (e *engine) admitStudents(world *environment.Environment, arrivals []*agent
 				}
 				companionCount++
 			}
-			enqueueTogetherAtTail(world, student, arrivals[:companionCount])
+			e.enqueueTogetherAtTail(world, student, arrivals[:companionCount])
 			arrivals = arrivals[companionCount:]
 			continue
 		}
@@ -44,39 +44,44 @@ func (e *engine) admitStudents(world *environment.Environment, arrivals []*agent
 		if e.startCompanionWalk(world, student) {
 			continue
 		}
-		enqueueAtTail(world, student)
+		e.enqueueAtTail(world, student)
 	}
 }
 
-func enqueueTogetherAtTail(world *environment.Environment, leader *agents.StudentState, companions []*agents.StudentState) {
+func (e *engine) enqueueTogetherAtTail(world *environment.Environment, leader *agents.StudentState, companions []*agents.StudentState) {
 	if world.Queue.Len()+1+len(companions) > world.Queue.Capacity() {
 		panic("arrival queue exceeds planned capacity")
 	}
-	spacing := world.Settings.QueueSpacing
-	// Place the last companion at the entrance when the queue leaves enough room.
-	position := float64(len(companions)) * spacing
+
+	leaderGroup := e.findStudentsGroup(world, leader)
+
+	// The group is not counted yet.
+	extent := groupRadiusOf(1 + len(companions))
+	position := extent
+
 	ids := world.Queue.IDs()
 	if len(ids) > 0 {
 		tail := world.StudentsByID[ids[len(ids)-1]]
-		position = min(position, tail.PositionAlongRoute-spacing)
+		radiusTail := groupRadiusOf(e.findStudentsGroup(world, tail).Size)
+		position = min(position, tail.PositionAlongRoute-(radiusTail+extent+leaderGroup.Gap))
 	}
+
 	enqueueAtPosition(world, leader, position)
 	for _, companion := range companions {
-		position -= spacing
 		enqueueAtPosition(world, companion, position)
 	}
 }
 
-func queueTailPosition(world *environment.Environment, ids []int) float64 {
+func (e *engine) queueTailPosition(world *environment.Environment, ids []int, follower *agents.StudentState) float64 {
 	if len(ids) == 0 {
 		return 0
 	}
 	last := world.StudentsByID[ids[len(ids)-1]]
-	return min(0, last.PositionAlongRoute-world.Settings.QueueSpacing)
+	return min(0, last.PositionAlongRoute-e.queueGap(world, last, follower))
 }
 
-func enqueueAtTail(world *environment.Environment, student *agents.StudentState) {
-	enqueueAtPosition(world, student, queueTailPosition(world, world.Queue.IDs()))
+func (e *engine) enqueueAtTail(world *environment.Environment, student *agents.StudentState) {
+	enqueueAtPosition(world, student, e.queueTailPosition(world, world.Queue.IDs(), student))
 }
 
 func enqueueAtPosition(world *environment.Environment, student *agents.StudentState, position float64) {
@@ -99,11 +104,11 @@ func (e *engine) removeOutsideStudents(world *environment.Environment) {
 		student := world.StudentsByID[id]
 
 		if (student.Target == agents.TargetStarter1 || student.Target == agents.TargetQueueSlot) && student.PositionAlongRoute <= doorPosition+0.0001 {
-			abandonStudent(world, student)
+			e.abandonStudent(world, student)
 		}
 	}
 	for _, student := range e.sideLaneCompanions {
-		abandonStudent(world, student)
+		e.abandonStudent(world, student)
 	}
 	clear(e.sideLaneCompanions)
 	e.sideLaneCompanions = e.sideLaneCompanions[:0]

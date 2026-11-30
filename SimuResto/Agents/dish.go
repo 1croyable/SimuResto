@@ -21,10 +21,15 @@ type Dish struct {
 	TasteScore   float64 // 0–1
 	SatietyScore float64 // 0–1
 
-	StarterCounter int // 1 or 2 for starters; 0 for main courses
+	StarterCounter int // 1 and 2 for starters, 3 for fruit, 0 for main courses
+	StarterBasket  int
 }
 
 type Meal struct {
 	Starters []Dish
 	Main     *Dish
+}
+
+func (meal Meal) HasFood() bool {
+	return len(meal.Starters) > 0 || meal.Main != nil
 }

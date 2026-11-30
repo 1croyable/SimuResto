@@ -8,9 +8,11 @@ import (
 )
 
 const (
-	tableWidth = 28
+	tile       = environment.Tile
+	tableWidth = 2 * tile
 	SeatSize   = 8
-	seatOffset = tableWidth/2 + 2 + SeatSize/2
+	seatOffset = tableWidth/2 + tile/2
+	rowStride  = 5 * tile
 )
 
 type DiningSeat struct {
@@ -31,7 +33,7 @@ type DiningLayout struct {
 	edges      [][]int
 	waiting    []int
 
-	CheckoutNodes [environment.MaxCashiers]int
+	CheckoutNodes [2]int
 	SauceEntrance int
 	SauceExit     int
 	TrayReturn    int
@@ -40,17 +42,20 @@ type DiningLayout struct {
 func newDiningLayout(world *environment.Environment) DiningLayout {
 	var layout DiningLayout
 	sauce := world.WaterAndSauceRegion
-	const aisleX, diningTop = 770, 200
-	laneTop := world.Cashier2Region.Y + world.Cashier2Region.Height
-	diningHeight := laneTop - 25 - diningTop
-	window := environment.Region{X: 180, Y: 120, Width: 820, Height: 55}
-	left := environment.Region{X: 130, Y: diningTop, Width: 605, Height: diningHeight}
-	right := environment.Region{X: 805, Y: diningTop, Width: 335, Height: diningHeight}
+	const aisleX, diningTop = environment.MapX + 47*tile + tile/2, 13 * tile
+	window := environment.Region{X: environment.MapX + 11*tile, Y: 8 * tile, Width: 60 * tile, Height: 3 * tile}
+	left := environment.Region{X: environment.MapX + 9*tile, Y: diningTop, Width: 36 * tile, Height: 20 * tile}
+	right := environment.Region{X: environment.MapX + 50*tile, Y: diningTop, Width: 24 * tile, Height: 20 * tile}
+
+	rowY := func(row int) float32 { return diningTop + 2*tile + float32(row)*rowStride }
+
 	type seatEntry struct {
 		index     int
-		direction agents.Point
+		direction agents.Vector
 	}
+
 	var entries []seatEntry
+
 	addTable := func(bounds environment.Region, parts ...environment.Region) int {
 		layout.obstacles = append(layout.obstacles, bounds)
 		if len(parts) == 0 {
@@ -61,22 +66,26 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 		layout.tableCount++
 		return table
 	}
+
 	addSeat := func(table int, x, y, dx, dy float64) int {
 		index := len(layout.Seats)
-		entries = append(entries, seatEntry{index, agents.Point{X: dx, Y: dy}})
+		entries = append(entries, seatEntry{index, agents.Vector{X: dx, Y: dy}})
 		layout.Seats = append(layout.Seats, DiningSeat{Table: table, Position: agents.Point{X: x, Y: y}})
 		return index
 	}
+
 	joinSeats := func(first, second int) {
 		layout.Seats[first].Neighbors = append(layout.Seats[first].Neighbors, second)
 		layout.Seats[second].Neighbors = append(layout.Seats[second].Neighbors, first)
 	}
 
-	table := addTable(environment.Region{X: window.X, Y: window.Y, Width: window.Width, Height: 30})
+	table := addTable(environment.Region{X: window.X, Y: window.Y, Width: window.Width, Height: 2 * tile})
+
 	const windowSeats = 30
+
 	for i := range windowSeats {
-		x := float64(window.X + (float32(i)+0.5)*window.Width/windowSeats)
-		index := addSeat(table, x, float64(window.Y)+41, 0, 1)
+		x := float64(window.X + tile + float32(i)*2*tile)
+		index := addSeat(table, x, float64(window.Y+2*tile+tile/2), 0, 1)
 		if i > 0 {
 			joinSeats(index-1, index)
 		}
@@ -88,7 +97,7 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 	firstX := left.X + leftStride/2
 	// The square tables have a seat on each side, with adjacent seats around their perimeter.
 	for row := range rows {
-		y := left.Y + (float32(row)+0.5)*left.Height/rows
+		y := rowY(row)
 		table := addTable(environment.Region{
 			X: firstX - tableWidth/2, Y: y - tableWidth/2, Width: tableWidth, Height: tableWidth,
 		})
@@ -104,13 +113,14 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 		}
 	}
 
-	longHeight := sauce.Y - 48 - left.Y
+	longHeight := sauce.Y - 3*tile - left.Y
 	for col, count := range leftCounts {
 		x := firstX + float32(col+1)*leftStride
 		table := addTable(environment.Region{X: x - tableWidth/2, Y: left.Y, Width: tableWidth, Height: longHeight})
 		for _, side := range [...]float64{-1, 1} {
+			first := left.Y + (longHeight-float32(count)*2*tile)/2 + tile/2
 			for row := range count {
-				y := float64(left.Y + (float32(row)+0.5)*longHeight/float32(count))
+				y := float64(first + float32(row)*2*tile)
 				index := addSeat(table, float64(x)+side*seatOffset, y, side, 0)
 				if row > 0 {
 					joinSeats(index-1, index)
@@ -119,76 +129,105 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 		}
 	}
 
-	const seam = 1
 	rightStride := right.Width / rightColumns
 	for row := range rows {
-		y := right.Y + (float32(row)+0.5)*right.Height/rows
+		y := rowY(row)
 		for col := range rightColumns {
 			x := right.X + (float32(col)+0.5)*rightStride
 			bounds := environment.Region{
-				X: x - tableWidth - seam/2.0, Y: y - tableWidth/2, Width: 2*tableWidth + seam, Height: tableWidth,
+				X: x - tableWidth, Y: y - tableWidth/2, Width: 2 * tableWidth, Height: tableWidth,
 			}
 			first := environment.Region{X: bounds.X, Y: bounds.Y, Width: tableWidth, Height: tableWidth}
 			second := first
-			second.X += tableWidth + seam
+			second.X += tableWidth
 			table := addTable(bounds, first, second)
 			for _, side := range [...]float64{-1, 1} {
 				seatY := float64(y) + side*seatOffset
-				left := addSeat(table, float64(x)-(tableWidth+seam)/2.0, seatY, 0, side)
-				right := addSeat(table, float64(x)+(tableWidth+seam)/2.0, seatY, 0, side)
+				left := addSeat(table, float64(x)-tableWidth/2, seatY, 0, side)
+				right := addSeat(table, float64(x)+tableWidth/2, seatY, 0, side)
 				joinSeats(left, right)
 			}
 		}
 	}
 
 	layout.obstacles = append(layout.obstacles, sauce, world.Cashier2Region, world.CashierRegion)
+	layout.obstacles = append(layout.obstacles, world.Walls...)
+
 	xs := make([]float64, 0, len(leftCounts)+rightColumns+3)
 	for i := range len(leftCounts) + 1 {
 		xs = append(xs, float64(left.X+float32(i)*leftStride))
 	}
+
 	xs = append(xs, aisleX)
 	leftColumns := len(xs)
 	for i := range rightColumns + 1 {
 		xs = append(xs, float64(right.X+float32(i)*rightStride))
 	}
-	top := float64(window.Y + window.Height + 5)
-	bottom := float64(right.Y + right.Height)
+
+	top := float64(window.Y + window.Height + tile/2)
+	bottom := float64(right.Y + right.Height - tile/2)
+
 	ys := []float64{top}
 	for i := 1; i < rows; i++ {
-		ys = append(ys, float64(right.Y+float32(i)*right.Height/rows))
+		ys = append(ys, float64(rowY(i)-rowStride/2))
 	}
-	queueY := float64(sauce.Y) - 12
+
+	queueY := float64(sauce.Y) - tile/2
 	grid := make(map[agents.Point]int)
-	layout.addAisles(grid, xs[:leftColumns], append(slices.Clone(ys), queueY-16, queueY, bottom))
+
+	layout.addAisles(grid, xs[:leftColumns], append(slices.Clone(ys), queueY-tile, queueY, bottom))
 	layout.addAisles(grid, xs[leftColumns-1:], append(ys, bottom))
+
 	for _, entry := range entries {
 		layout.connectSeat(entry.index, entry.direction)
 	}
 
 	layout.SauceEntrance = grid[agents.Point{X: aisleX, Y: queueY}]
-	layout.SauceExit = grid[agents.Point{X: aisleX, Y: queueY - 16}]
+	layout.SauceExit = grid[agents.Point{X: aisleX, Y: queueY - tile}]
+
 	lower := world.Checkout1Route[len(world.Checkout1Route)-1]
 	upper := world.Checkout2Route[len(world.Checkout2Route)-1]
+
 	exit := world.ExitRoute[0]
+
 	tray := agents.Point{X: exit.X, Y: float64(world.WasteRegion.Y + world.WasteRegion.Height/2)}
+
 	bottomLeft := grid[agents.Point{X: aisleX, Y: bottom}]
-	upperTurn := layout.addNode(agents.Point{X: aisleX, Y: upper.Y})
-	exitTurn := layout.addNode(agents.Point{X: aisleX, Y: exit.Y})
-	lowerTurn := layout.addNode(agents.Point{X: aisleX, Y: lower.Y})
-	wasteTurn := layout.addNode(exit)
+
+	// After paying, students walk straight up the passage right of the lower desk.
+	passageX := float64(world.CashierRegion.X + world.CashierRegion.Width + tile)
+	passage, ok := grid[agents.Point{X: passageX, Y: bottom}]
+	if !ok {
+		panic("no dining aisle above the passage from the cash desks")
+	}
+
+	upperTurn := layout.addNode(agents.Point{X: passageX, Y: upper.Y})
+	lowerTurn := layout.addNode(agents.Point{X: passageX, Y: lower.Y})
 	layout.CheckoutNodes[0] = layout.addNode(lower)
 	layout.CheckoutNodes[1] = layout.addNode(upper)
-	layout.TrayReturn = layout.addNode(tray)
-	layout.link(bottomLeft, upperTurn)
+	layout.link(passage, upperTurn)
 	layout.link(upperTurn, layout.CheckoutNodes[1])
-	layout.link(upperTurn, exitTurn)
-	layout.link(exitTurn, lowerTurn)
+	layout.link(upperTurn, lowerTurn)
 	layout.link(lowerTurn, layout.CheckoutNodes[0])
+
+	// The tray return is reached from the dining room, right of the wall beside the desks.
+	exitX := float64(right.X)
+	exitTurn := layout.addNode(agents.Point{X: exitX, Y: exit.Y})
+	wasteTurn := layout.addNode(exit)
+
+	layout.TrayReturn = layout.addNode(tray)
+	layout.link(grid[agents.Point{X: exitX, Y: bottom}], exitTurn)
 	layout.link(exitTurn, wasteTurn)
 	layout.link(wasteTurn, layout.TrayReturn)
 
 	rightEdge := float64(right.X + right.Width)
-	layout.buildWaitingLoop(bottomLeft, grid[agents.Point{X: rightEdge, Y: bottom}],
-		grid[agents.Point{X: rightEdge, Y: top}], grid[agents.Point{X: aisleX, Y: top}])
+
+	layout.buildWaitingLoop(
+		bottomLeft,
+		grid[agents.Point{X: rightEdge, Y: bottom}],
+		grid[agents.Point{X: rightEdge, Y: top}],
+		grid[agents.Point{X: aisleX, Y: top}],
+	)
+
 	return layout
 }

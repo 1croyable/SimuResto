@@ -12,19 +12,17 @@ import (
 type queueTick struct {
 	route []agents.Point
 
-	starter1End int
-	starter2End int
-	mainEnd     int
+	mainEnd int
 
-	starter1Position     float64
-	starter2Position     float64
+	starterPositions     [environment.StarterCounterCount][environment.StarterBasketCount]float64
+	starterQueuePosition float64
 	mainPosition         float64
 	checkoutForkPosition float64
 	doorPosition         float64
 
 	foodCounterFreeAt    time.Duration
 	cookRestocking       bool
-	paymentCounterFreeAt [environment.MaxCashiers]time.Duration
+	paymentCounterFreeAt [2]time.Duration
 
 	dt time.Duration
 }
@@ -41,28 +39,41 @@ func (engine *engine) advanceQueue(world *environment.Environment, dt time.Durat
 	fork := world.Checkout2Route[0]
 	route := append([]agents.Point(nil), world.Starter1Route...)
 	route = append(route, world.Starter2Route...)
+	route = append(route, world.FruitPickup)
 	route = append(route, world.MainRoute...)
 	route = append(route, fork)
 
 	q := queueTick{
-		route:       route,
-		starter1End: len(world.Starter1Route),
-		dt:          dt,
+		route: route,
+		dt:    dt,
 	}
 
 	q.cookRestocking = cookRestocking
 	q.doorPosition = routeLength(world.Starter1Route[:environment.Starter1DoorIndex+1])
 
-	q.starter2End = q.starter1End + len(world.Starter2Route)
-	q.mainEnd = q.starter2End + len(world.MainRoute)
+	starter1End := len(world.Starter1Route)
+	starter2End := starter1End + len(world.Starter2Route)
+	q.starterQueuePosition = routeLength(route[:starter1End-environment.StarterBasketCount])
 
-	q.starter1Position = routeLength(route[:q.starter1End])
-	q.starter2Position = routeLength(route[:q.starter2End])
+	for basket := range environment.StarterBasketCount {
+		basketsAfter := environment.StarterBasketCount - 1 - basket
+		q.starterPositions[0][basket] = routeLength(route[:starter1End-basketsAfter])
+		q.starterPositions[1][basket] = routeLength(route[:starter2End-basketsAfter])
+	}
+
+	q.starterPositions[environment.Starter3CounterIndex][0] = routeLength(route[:starter2End+1])
+	q.mainEnd = starter2End + 1 + len(world.MainRoute)
 	q.mainPosition = routeLength(route[:q.mainEnd])
 	q.checkoutForkPosition = routeLength(route)
 
 	personAheadPosition := q.checkoutForkPosition + world.Settings.QueueSpacing
+
+	var personAhead *agents.StudentState
+
 	peopleAhead := 0
+
+	engine.countGroupMember(world)
+
 	queueTimeLeft := engine.advanceCompanionWalkers(world, dt, queueJumpLimitDistance(world))
 
 	// calculate one by one from the front
@@ -83,7 +94,13 @@ func (engine *engine) advanceQueue(world *environment.Environment, dt time.Durat
 				} else if student.Target == agents.TargetCashier && student.CashierIndex >= 0 {
 					leftQueue = engine.advanceAssignedCashier(world, student, id, &q, &remainingTime)
 				} else {
-					leftQueue = engine.advanceTowardCounter(world, student, id, &q, &remainingTime, personAheadPosition, peopleAhead)
+					gap := world.Settings.QueueSpacing
+
+					if personAhead != nil {
+						gap = engine.queueGap(world, personAhead, student)
+					}
+
+					leftQueue = engine.advanceTowardCounter(world, student, id, &q, &remainingTime, personAheadPosition-gap, peopleAhead)
 				}
 
 			case agents.Serving:
@@ -103,37 +120,24 @@ func (engine *engine) advanceQueue(world *environment.Environment, dt time.Durat
 			if student.Target == agents.TargetCashier && student.CashierIndex >= 0 {
 				if student.PositionAlongRoute < q.checkoutForkPosition+world.Settings.QueueSpacing {
 					personAheadPosition = student.PositionAlongRoute
+					personAhead = student
 					peopleAhead++
 				}
 			} else {
 				personAheadPosition = student.PositionAlongRoute
+				personAhead = student
 				peopleAhead++
 			}
 		}
 	}
 }
 
-// Find an open cashier without a customer in service or en route.
-// This reservation is necessary: the student must walk from the fork
-// to the chosen counter before the StaffAgent accepts them.
 func findAvailableCashier(world *environment.Environment, tickInfo *queueTick) (int, time.Duration) {
 	selected := -1
 	var freeAt time.Duration
 
-	for i := 0; i < len(world.Cashiers) && i < world.Settings.Cashiers; i++ {
-		if world.Cashiers[i].StudentID != 0 {
-			continue
-		}
-
-		reserved := false
-		for _, id := range world.Queue.IDs() {
-			other := world.StudentsByID[id]
-			if other.Target == agents.TargetCashier && other.CashierIndex == i {
-				reserved = true
-				break
-			}
-		}
-		if reserved {
+	for i := range world.ActiveCashiers() {
+		if world.Cashiers[i].StudentID != 0 || isThisCashierReserved(world, i) {
 			continue
 		}
 
@@ -144,6 +148,16 @@ func findAvailableCashier(world *environment.Environment, tickInfo *queueTick) (
 	}
 
 	return selected, freeAt
+}
+
+func isThisCashierReserved(world *environment.Environment, cashierIndex int) bool {
+	for _, id := range world.Queue.IDs() {
+		student := world.StudentsByID[id]
+		if student.Target == agents.TargetCashier && student.CashierIndex == cashierIndex {
+			return true
+		}
+	}
+	return false
 }
 
 // Follow the selected checkout branch, then start payment only after arrival.
@@ -216,15 +230,16 @@ func (engine *engine) advanceTowardCounter(
 	id int,
 	tickInfo *queueTick,
 	remainingTime *time.Duration,
-	personAheadPosition float64,
+	stopBehindAhead float64, // Furthest position allowed by the student ahead and the gap to keep.
 	peopleAhead int,
 ) bool {
 
 	beforeFood := student.Target == agents.TargetMain
-	pickingStarter := student.Target == agents.TargetStarter1 ||
-		student.Target == agents.TargetStarter2
+	starterIndex := starterCounterIndex(student.Target)
+	pickingStarter := starterIndex >= 0
 
 	var counter *agents.StaffState
+	var starter *agents.Dish
 	counterPosition := tickInfo.checkoutForkPosition
 	counterFreeAt := time.Duration(0)
 	cashierIndex := -1
@@ -235,25 +250,29 @@ func (engine *engine) advanceTowardCounter(
 		counterPosition = tickInfo.mainPosition
 		counterFreeAt = tickInfo.foodCounterFreeAt
 
-	case agents.TargetStarter1:
-		counterPosition = tickInfo.starter1Position
-		counterFreeAt = 0
-
-	case agents.TargetStarter2:
-		counterPosition = tickInfo.starter2Position
-		counterFreeAt = 0
+	case agents.TargetStarter1, agents.TargetStarter2, agents.TargetStarter3:
+		_, starter = nextStarter(world, student, starterIndex)
+		// go to the corrisponding basket of the starter chosen
+		basket := 0
+		if starter != nil {
+			basket = starter.StarterBasket - 1
+		}
+		counterPosition = tickInfo.starterPositions[starterIndex][basket]
 	}
 
 	// Move while maintaining spacing from the student ahead.
-	stoppingPosition := min(counterPosition, personAheadPosition-world.Settings.QueueSpacing)
+	stoppingPosition := min(counterPosition, stopBehindAhead)
 
 	waitingForOpening := world.OperatingPhase != environment.OperatingOpen
 
 	if waitingForOpening &&
 		student.PositionAlongRoute <= tickInfo.doorPosition+0.0001 {
 
-		stoppingPosition = min(stoppingPosition, tickInfo.doorPosition)
+		radius := groupRadiusOf(engine.findStudentsGroup(world, student).Size)
+
+		stoppingPosition = min(stoppingPosition, tickInfo.doorPosition-radius)
 	}
+	stoppingPosition = max(stoppingPosition, min(student.PositionAlongRoute, counterPosition))
 
 	distance := max(0, stoppingPosition-student.PositionAlongRoute)
 
@@ -282,38 +301,34 @@ func (engine *engine) advanceTowardCounter(
 
 	atCounter := student.PositionAlongRoute >= counterPosition-0.0001
 
-	// Choose two starters before counter 1; do not consume stock until pickup.
-	if student.Target == agents.TargetStarter1 &&
-		student.PlannedStarterIDs == nil &&
-		student.PositionAlongRoute >= tickInfo.starter1Position-20 {
-
-		decision := engine.requestStudentDecision(
-			student,
-			agents.StudentObservation{
-				DecisionType: agents.DecideStarters,
-				Dishes:       world.Menu,
-				Temperature:  world.Settings.ChoiceTemperature,
-			},
-		)
-
-		student.PlannedStarterIDs = decision.StarterIDs
-
-	}
-
-	starterCount := 0
-
 	if atCounter && pickingStarter {
-		starterCount = countPlannedStarters(world, student)
+		if student.Target == agents.TargetStarter1 && student.PlannedStarterIDs == nil {
+			menu := world.Menu
 
-		// Skip a starter counter if nothing was selected there.
-		if starterCount == 0 {
-			if student.Target == agents.TargetStarter1 {
-				student.Target = agents.TargetStarter2
-			} else {
-				student.Target = agents.TargetMain
+			if !world.GetCurrentPeriod().Fruit {
+				menu = make([]agents.Dish, 0, len(world.Menu))
+				for _, dish := range world.Menu {
+					if dish.ID != environment.FruitDishID {
+						menu = append(menu, dish)
+					}
+				}
 			}
 
+			decision := engine.requestStudentDecision(student, agents.StudentObservation{
+				DecisionType: agents.DecideStarters,
+				Dishes:       menu,
+				Temperature:  world.Settings.ChoiceTemperature,
+			})
+
+			student.PlannedStarterIDs = decision.StarterIDs
 			student.Status = agents.Walking
+
+			return false
+		}
+
+		// Skip a starter counter if nothing was selected there.
+		if starter == nil {
+			advanceStarterCounterTarget(world, student)
 			student.QueueWait = 0
 			return false
 		}
@@ -324,7 +339,7 @@ func (engine *engine) advanceTowardCounter(
 
 	switch {
 	case pickingStarter:
-		canStartService = atCounter && plannedStartersInStock(world, student)
+		canStartService = atCounter && starter != nil && world.HasStock(starter.ID, 1)
 
 	case beforeFood:
 		if atCounter && student.OrderedDishID == "" {
@@ -375,15 +390,16 @@ func (engine *engine) advanceTowardCounter(
 		student,
 		agents.StudentObservation{
 			DecisionType: agents.DecideLeaveQueue,
-			CanLeave:     student.Target != agents.TargetCashier,
-			PeopleAhead:  peopleAhead,
-			Waiting:      student.QueueWait,
-			Elapsed:      waitingTime,
+			CanLeave: student.Target == agents.TargetStarter1 &&
+				student.PositionAlongRoute < tickInfo.starterQueuePosition-0.0001,
+			PeopleAhead: peopleAhead,
+			Waiting:     student.QueueWait,
+			Elapsed:     waitingTime,
 		},
 	)
 
 	if decision.Leave {
-		abandonStudent(world, student)
+		engine.abandonStudent(world, student)
 		*remainingTime = 0
 		return true
 	}
@@ -392,6 +408,8 @@ func (engine *engine) advanceTowardCounter(
 		switch {
 		case student.Target == agents.TargetCashier:
 			student.Status = agents.WaitingForPayment
+		case pickingStarter && !atCounter && waitingTime == 0:
+			student.Status = agents.Walking
 		case beforeFood, pickingStarter:
 			student.Status = agents.WaitingForFood
 		}
@@ -405,14 +423,6 @@ func (engine *engine) advanceTowardCounter(
 
 	switch {
 	case pickingStarter:
-		if student.Target == agents.TargetStarter1 {
-			student.Position = tickInfo.route[tickInfo.starter1End-1]
-			student.NextWaypoint = tickInfo.starter1End
-		} else {
-			student.Position = tickInfo.route[tickInfo.starter2End-1]
-			student.NextWaypoint = tickInfo.starter2End
-		}
-
 		student.Status = agents.Serving
 		student.RemainingStarterPickup = world.Settings.ServiceTime
 
@@ -438,10 +448,9 @@ func (engine *engine) advanceTowardCounter(
 
 // Handle starter collection and main-course service.
 func advanceFoodService(world *environment.Environment, student *agents.StudentState, tickInfo *queueTick, remainingTime *time.Duration) {
-	pickingStarter := student.Target == agents.TargetStarter1 ||
-		student.Target == agents.TargetStarter2
+	counterIndex := starterCounterIndex(student.Target)
 
-	if pickingStarter {
+	if counterIndex >= 0 {
 		pickupTime := min(*remainingTime, student.RemainingStarterPickup)
 
 		*remainingTime -= pickupTime
@@ -452,29 +461,26 @@ func advanceFoodService(world *environment.Environment, student *agents.StudentS
 			return
 		}
 
-		counterIndex := 0
-		counterNumber := 1
-		if student.Target == agents.TargetStarter2 {
-			counterIndex = 1
-			counterNumber = 2
-		}
-
 		// Check whether this student has already collected another dish at the same counter.
 		alreadyServed := false
 		for _, dish := range student.Meal.Starters {
-			if dish.StarterCounter == counterNumber {
+			if dish.StarterCounter == counterIndex+1 {
 				alreadyServed = true
 				break
 			}
 		}
 
-		before := len(student.Meal.Starters)
-		collectDish(world, student)
+		plannedIndex, dish := nextStarter(world, student, counterIndex)
 
-		if len(student.Meal.Starters) == before {
+		if dish == nil || !world.TakeDish(dish.ID) {
 			student.Status = agents.WaitingForFood
 			return
 		}
+
+		meal := *dish
+		meal.Portions = 1
+		student.Meal.Starters = append(student.Meal.Starters, meal)
+		student.PlannedStarterIDs = append(student.PlannedStarterIDs[:plannedIndex], student.PlannedStarterIDs[plannedIndex+1:]...)
 
 		// Record exactly one collected dish and one pickup duration.
 		stats := &world.Statistics.StarterCounters[counterIndex]
@@ -494,19 +500,13 @@ func advanceFoodService(world *environment.Environment, student *agents.StudentS
 		student.QueueWait = 0
 
 		// Still another dish to collect at this counter?
-		if countPlannedStarters(world, student) > 0 {
-			student.Status = agents.WaitingForFood
+		if _, next := nextStarter(world, student, counterIndex); next != nil {
+			student.Status = agents.Walking
 			return
 		}
 
-		// All dishes at this counter have been collected.
-		if student.Target == agents.TargetStarter1 {
-			student.Target = agents.TargetStarter2
-		} else {
-			student.Target = agents.TargetMain
-		}
+		advanceStarterCounterTarget(world, student)
 
-		student.Status = agents.Walking
 		return
 	}
 
@@ -519,7 +519,7 @@ func advanceFoodService(world *environment.Environment, student *agents.StudentS
 		return
 	}
 
-	collectDish(world, student)
+	collectMainDish(world, student)
 
 	recordService(
 		&world.Statistics.MainCounter,
@@ -567,7 +567,6 @@ func (engine *engine) advancePayment(
 		cashier,
 		agents.StaffObservation{
 			Elapsed: *remainingTime,
-			Open:    cashierIndex < world.Settings.Cashiers,
 		},
 	)
 
@@ -609,44 +608,53 @@ func (engine *engine) advancePayment(
 	return true
 }
 
-func plannedStartersInStock(world *environment.Environment, student *agents.StudentState) bool {
-	counterNumber := 1
-	if student.Target == agents.TargetStarter2 {
-		counterNumber = 2
+func starterCounterIndex(target agents.StudentTarget) int {
+	switch target {
+	case agents.TargetStarter1:
+		return environment.Starter1CounterIndex
+	case agents.TargetStarter2:
+		return environment.Starter2CounterIndex
+	case agents.TargetStarter3:
+		return environment.Starter3CounterIndex
+	default:
+		return -1
 	}
-
-	for _, dishID := range student.PlannedStarterIDs {
-		for _, dish := range world.Menu {
-			if dish.ID == dishID &&
-				dish.Course == agents.Starter &&
-				dish.StarterCounter == counterNumber {
-				return world.HasStock(dishID, 1)
-			}
-		}
-	}
-
-	return false
 }
 
-// Count the uncollected starters requested from the current counter.
-func countPlannedStarters(world *environment.Environment, student *agents.StudentState) int {
-	counterNumber := 1
-	if student.Target == agents.TargetStarter2 {
-		counterNumber = 2
+func advanceStarterCounterTarget(world *environment.Environment, student *agents.StudentState) {
+	switch student.Target {
+	case agents.TargetStarter1:
+		student.Target = agents.TargetStarter2
+	case agents.TargetStarter2:
+		student.Target = agents.TargetMain
+		if _, fruit := nextStarter(world, student, environment.Starter3CounterIndex); fruit != nil {
+			student.Target = agents.TargetStarter3
+		}
+	default:
+		student.Target = agents.TargetMain
 	}
+	student.Status = agents.Walking
+}
 
-	count := 0
+// Visit selected baskets from left to right to keep the queue moving forward.
+func nextStarter(world *environment.Environment, student *agents.StudentState, counterIndex int) (int, *agents.Dish) {
+	var next *agents.Dish
+	plannedIndex := -1
 
-	for _, dishID := range student.PlannedStarterIDs {
-		for _, dish := range world.Menu {
-			if dish.ID == dishID && dish.StarterCounter == counterNumber {
-				count++
+	for i, dishID := range student.PlannedStarterIDs {
+		for j := range world.Menu {
+			dish := &world.Menu[j]
+			if dish.ID == dishID && dish.Course == agents.Starter && dish.StarterCounter == counterIndex+1 {
+				if next == nil || dish.StarterBasket < next.StarterBasket {
+					next = dish
+					plannedIndex = i
+				}
 				break
 			}
 		}
 	}
 
-	return count
+	return plannedIndex, next
 }
 
 // Forget pending starter choices; selecting a dish no longer reserves stock.
@@ -755,61 +763,11 @@ func (engine *engine) requestStudentDecision(student *agents.StudentState, obser
 	return agent.ask(observation)
 }
 
-func collectDish(world *environment.Environment, student *agents.StudentState) {
-	// Collect the selected main course.
-	if student.Target == agents.TargetMain {
-		for i := range world.Menu {
-			dish := &world.Menu[i]
-
-			if dish.Course != agents.Main || dish.ID != student.OrderedDishID {
-				continue
-			}
-
-			if !world.TakeDish(dish.ID) {
-				return
-			}
-			meal := *dish
-			meal.Portions = 1
-			student.Meal.Main = &meal
-			return
-		}
-		return
-	}
-
-	// Collect one starter from the current counter.
-	counterNumber := 1
-	if student.Target == agents.TargetStarter2 {
-		counterNumber = 2
-	}
-
-	for i, dishID := range student.PlannedStarterIDs {
-		for j := range world.Menu {
-			dish := &world.Menu[j]
-
-			if dish.Course != agents.Starter ||
-				dish.ID != dishID ||
-				dish.StarterCounter != counterNumber {
-				continue
-			}
-
-			if !world.TakeDish(dishID) {
-				return
-			}
-
-			meal := *dish
-			meal.Portions = 1
-
-			student.Meal.Starters = append(
-				student.Meal.Starters,
-				meal,
-			)
-
-			// Remove only the dish that was just collected.
-			student.PlannedStarterIDs = append(
-				student.PlannedStarterIDs[:i],
-				student.PlannedStarterIDs[i+1:]...,
-			)
-
+func collectMainDish(world *environment.Environment, student *agents.StudentState) {
+	for _, dish := range world.Menu {
+		if dish.Course == agents.Main && dish.ID == student.OrderedDishID && world.TakeDish(dish.ID) {
+			dish.Portions = 1
+			student.Meal.Main = &dish
 			return
 		}
 	}

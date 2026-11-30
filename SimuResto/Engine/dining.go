@@ -58,11 +58,11 @@ func (e *engine) assignNextSeat(world *environment.Environment) {
 }
 
 func (e *engine) preferredSeat(world *environment.Environment, student *agents.StudentState, search DiningSearch) int {
-	if groupID := companionGID(student.Student); groupID != 0 {
+	if groupID := student.Student.GroupID(); groupID != 0 {
 		var groupSeats []DiningSeat
 		for index, id := range world.SeatOwners {
 			if owner := world.StudentsByID[id]; owner != nil && id != student.Student.ID &&
-				companionGID(owner.Student) == groupID {
+				owner.Student.GroupID() == groupID {
 				groupSeats = append(groupSeats, e.dining.Seats[index])
 			}
 		}
@@ -98,17 +98,6 @@ func (e *engine) preferredSeat(world *environment.Environment, student *agents.S
 		}
 	}
 	return best
-}
-
-func companionGID(student agents.StudentData) int {
-	switch student.Companion.Role {
-	case agents.TogetherLeader, agents.QueueJumpLeader:
-		return student.ID
-	case agents.InvitedCompanion:
-		return student.Companion.LeaderID
-	default:
-		return 0
-	}
 }
 
 func (e *engine) seatNearGroup(world *environment.Environment, groupSeats []DiningSeat, search DiningSearch) int {

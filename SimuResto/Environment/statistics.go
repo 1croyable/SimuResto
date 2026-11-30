@@ -12,7 +12,7 @@ type CounterStatistics struct {
 
 // Global
 type Statistics struct {
-	StarterCounters [2]CounterStatistics
+	StarterCounters [StarterCounterCount]CounterStatistics
 	MainCounter     CounterStatistics
 	CashierCounter  CounterStatistics
 
