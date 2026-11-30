@@ -1,9 +1,9 @@
 package main
 
 import (
+	"flag"
 	"image/color"
 	"log"
-	"os"
 	"time"
 
 	agents "simuresto/SimuResto/Agents"
@@ -206,8 +206,9 @@ func (g *Game) closeSimulation() {
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "-batch" {
-		runBatch()
+	flag.Parse()
+	if *batchMode {
+		runBatchFromFlags()
 		return
 	}
 	settings := environment.DefaultSettings()
