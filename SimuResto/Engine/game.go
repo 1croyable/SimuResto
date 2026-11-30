@@ -67,7 +67,8 @@ func (g *Game) Step(dt time.Duration) {
 		world.Statistics.MaxQueueLength = n
 	}
 
-	// advance student state
+	engine.matchDiningWalkers(world)
+
 	for studentIndex := range world.StudentStates {
 		student := &world.StudentStates[studentIndex]
 		engine.advanceStudentOutsideQueue(world, student, dt)
@@ -80,6 +81,8 @@ func (g *Game) Step(dt time.Duration) {
 
 	// cluster by group => walk in two lines => in single file. Update the student.MemberBody.Position, which is used to draw in DrawPosition()
 	g.engine.updateMemberBodies(world, dt)
+
+	engine.advanceAisleAvoidance(world, dt)
 
 	g.snapshot = engine.buildSnapshot(world, g.done, g.snapshot)
 }

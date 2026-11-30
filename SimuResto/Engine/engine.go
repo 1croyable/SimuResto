@@ -17,11 +17,12 @@ type engine struct {
 	agentWG   sync.WaitGroup
 	closeOnce sync.Once
 
-	arrivals           *randomness.ArrivalProcess
-	generator          *agents.StudentGenerator
-	dining             DiningLayout
-	companionArrivals  []companionArrival
-	sideLaneCompanions []*agents.StudentState //cut in line
+	arrivals                  *randomness.ArrivalProcess
+	generator                 *agents.StudentGenerator
+	dining                    DiningLayout
+	aisleAvoidanceByStudentID map[int]aisleAvoidanceStateTracker
+	companionArrivals         []companionArrival
+	sideLaneCompanions        []*agents.StudentState //cut in line
 
 	marks                routeMarks //door1, door2, tablewareCorner
 	laneToggle           float64    // -1/1 toggle
@@ -31,9 +32,10 @@ type engine struct {
 
 func newEngine() *engine {
 	return &engine{
-		StudentAgents: make(map[int]*StudentAgent),
-		StaffAgents:   make(map[int]*StaffAgent),
-		laneToggle:    1,
+		StudentAgents:             make(map[int]*StudentAgent),
+		StaffAgents:               make(map[int]*StaffAgent),
+		aisleAvoidanceByStudentID: make(map[int]aisleAvoidanceStateTracker),
+		laneToggle:                1,
 	}
 }
 
