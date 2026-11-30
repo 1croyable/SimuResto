@@ -10,12 +10,7 @@ import (
 	"unicode"
 )
 
-// Default configuration values and simulation constants.
-const (
-	DefaultCashiers = 2
-	MaxCashiers     = 2
-	SaucePickupTime = 6 * time.Second
-)
+const SaucePickupTime = 6 * time.Second
 
 type Settings struct {
 	StartTime time.Duration `group:"Time"`
@@ -33,7 +28,6 @@ type Settings struct {
 	TicksPerSecond  int `group:"Display"`
 
 	// Staff and service
-	Cashiers        int           `group:"Counters"`
 	ServiceTime     time.Duration `group:"Time"`
 	RestockDuration time.Duration `group:"Time"`
 
@@ -47,16 +41,19 @@ type Settings struct {
 	SaucePortions int           `group:"Counters"`
 	SauceCapacity int           `group:"Counters"` // length of queue of sauce
 
-	Lunch  OpeningHours `group:"Lunch"`
-	Dinner OpeningHours `group:"Dinner"`
+	Lunch  MealPeriod `group:"Lunch"`
+	Dinner MealPeriod `group:"Dinner"`
 
 	LunchArrivals  ArrivalPeriod `group:"Lunch"`
 	DinnerArrivals ArrivalPeriod `group:"Dinner"`
 	DinnerShare    float64       `group:"Dinner"`
 }
 
-type OpeningHours struct {
-	Open, Close time.Duration
+type MealPeriod struct {
+	Open          time.Duration
+	Close         time.Duration
+	Fruit         bool
+	SecondCashier bool
 }
 
 type ArrivalPeriod struct {
@@ -79,7 +76,6 @@ func DefaultSettings() Settings {
 		FramesPerSecond: 60,
 		TicksPerSecond:  60,
 
-		Cashiers:        DefaultCashiers,
 		ServiceTime:     2 * time.Second,
 		RestockDuration: 10 * time.Second,
 
@@ -91,8 +87,11 @@ func DefaultSettings() Settings {
 		SaucePortions:     100,
 		SauceCapacity:     8,
 
-		Lunch:  OpeningHours{Open: 11*time.Hour + 30*time.Minute, Close: 13*time.Hour + 45*time.Minute}, // 11:30 - 13:45
-		Dinner: OpeningHours{Open: 18*time.Hour + 15*time.Minute, Close: 20*time.Hour + 30*time.Minute}, // 18:15 - 20:30
+		Lunch: MealPeriod{
+			Open: 11*time.Hour + 30*time.Minute, Close: 13*time.Hour + 45*time.Minute,
+			Fruit: true, SecondCashier: true,
+		},
+		Dinner: MealPeriod{Open: 18*time.Hour + 15*time.Minute, Close: 20*time.Hour + 30*time.Minute},
 
 		LunchArrivals: ArrivalPeriod{
 			Start:        11*time.Hour + 10*time.Minute, // 11:10
@@ -173,6 +172,14 @@ func collectFields(fields []SettingField, value reflect.Value, prefix, group str
 		case value.Kind() == reflect.Float64:
 			entry.Value = strconv.FormatFloat(value.Float(), 'f', -1, 64)
 			entry.Hint = "decimal"
+		case value.Kind() == reflect.Bool:
+			entry.Value = "0"
+
+			if value.Bool() {
+				entry.Value = "1"
+			}
+
+			entry.Hint = "0 = off / 1 = on"
 		default:
 			continue
 		}
@@ -224,6 +231,13 @@ func (s *Settings) SetField(key, input string) error {
 		}
 		if err == nil {
 			value.SetFloat(f)
+		}
+	case value.Kind() == reflect.Bool:
+		var enabled bool
+
+		enabled, err = strconv.ParseBool(input)
+		if err == nil {
+			value.SetBool(enabled)
 		}
 	default:
 		err = fmt.Errorf("unsupported setting type")
@@ -313,9 +327,6 @@ func (s Settings) Validate() error {
 	if s.FramesPerSecond <= 0 || s.TicksPerSecond <= 0 {
 		return fmt.Errorf("FPS and TPS must be positive")
 	}
-	if s.Cashiers < 1 || s.Cashiers > MaxCashiers {
-		return fmt.Errorf("Cashiers must be between 1 and %d", MaxCashiers)
-	}
 	for _, item := range []struct {
 		name     string
 		duration time.Duration
@@ -363,7 +374,7 @@ func (s Settings) Validate() error {
 	return nil
 }
 
-func (h OpeningHours) validate(name string) error {
+func (h MealPeriod) validate(name string) error {
 	if h.Open < 0 || h.Close > 24*time.Hour || h.Open >= h.Close {
 		return fmt.Errorf("%s: Open must be before Close", name)
 	}

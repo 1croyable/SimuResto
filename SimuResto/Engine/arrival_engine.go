@@ -70,7 +70,7 @@ func (e *engine) initArrivals(world *environment.Environment) error {
 func (e *engine) spawnArrivals(world *environment.Environment, from, to time.Duration) []*agents.StudentState {
 	counts := e.arrivals.Next(from, to)
 	newcomers := make([]*agents.StudentState, 0, counts[0]+counts[1])
-	hours := [2]environment.OpeningHours{world.Settings.Lunch, world.Settings.Dinner}
+	hours := [2]environment.MealPeriod{world.Settings.Lunch, world.Settings.Dinner}
 	arrivals := [2]environment.ArrivalPeriod{world.Settings.LunchArrivals, world.Settings.DinnerArrivals}
 
 	for meal, count := range counts {

@@ -47,6 +47,7 @@ type StudentTarget string
 const (
 	TargetStarter1      StudentTarget = "starter1"
 	TargetStarter2      StudentTarget = "starter2"
+	TargetStarter3      StudentTarget = "starter3"
 	TargetMain          StudentTarget = "main"
 	TargetCashier       StudentTarget = "cashier"
 	TargetSauce         StudentTarget = "sauce"

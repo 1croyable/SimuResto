@@ -113,13 +113,14 @@ type Report struct {
 
 type Snapshot struct {
 	Report
-	Layout        LayoutSnapshot
-	Queue         QueueSnapshot
-	Zones         []ZoneSnapshot
-	Done          bool
-	Counters      [3][]environment.CounterStock
-	Restock       environment.RestockState
-	SaucePortions int
+	Layout         LayoutSnapshot
+	Queue          QueueSnapshot
+	Zones          []ZoneSnapshot
+	Done           bool
+	Counters       [environment.CounterCount][]environment.CounterStock
+	Restock        environment.RestockState
+	SaucePortions  int
+	FruitOnDisplay bool
 }
 
 func averageCounterWait(c environment.CounterStatistics) time.Duration {
@@ -274,11 +275,14 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 		}
 	}
 
-	counterNames := []string{"Starter 1", "Starter 2", "Main", "Cashier"}
+	counterNames := []string{"Starter 1", "Starter 2", "Fruit", "Main", "Cashier"}
 
-	counters := []environment.CounterStatistics{
-		world.Statistics.StarterCounters[0], world.Statistics.StarterCounters[1],
-		world.Statistics.MainCounter, world.Statistics.CashierCounter,
+	counters := [...]environment.CounterStatistics{
+		world.Statistics.StarterCounters[0],
+		world.Statistics.StarterCounters[1],
+		world.Statistics.StarterCounters[2],
+		world.Statistics.MainCounter,
+		world.Statistics.CashierCounter,
 	}
 
 	var totalWait time.Duration
@@ -328,7 +332,7 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 		cashier := &world.Cashiers[i]
 
 		// Hide inactive cashiers unless they are finishing a service.
-		if i >= world.Settings.Cashiers && cashier.StudentID == 0 {
+		if i >= world.ActiveCashiers() && cashier.StudentID == 0 && !isThisCashierReserved(world, i) {
 			continue
 		}
 
@@ -343,6 +347,7 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 	s.Counters = world.Counters
 	s.Restock = world.Restock
 	s.SaucePortions = world.Sauce.Portions
+	s.FruitOnDisplay = world.GetCurrentPeriod().Fruit && world.HasStock(environment.FruitDishID, 1)
 
 	for i := range s.Counters {
 		s.Counters[i] = append(

@@ -93,6 +93,7 @@ type Environment struct {
 
 	Starter1Route  []agents.Point
 	Starter2Route  []agents.Point
+	FruitPickup    agents.Point
 	MainRoute      []agents.Point
 	Checkout1Route []agents.Point
 	ExitRoute      []agents.Point
@@ -102,10 +103,10 @@ type Environment struct {
 	StudentStates []agents.StudentState
 	StudentsByID  map[int]*agents.StudentState
 	Cook          agents.StaffState
-	Cashiers      [MaxCashiers]agents.StaffState
+	Cashiers      [2]agents.StaffState
 
 	Menu     []agents.Dish
-	Counters [3][]CounterStock // Starter 1, Starter 2, Main
+	Counters [CounterCount][]CounterStock
 	Restock  RestockState
 	Sauce    SauceStation
 
@@ -125,6 +126,20 @@ const (
 	OperatingClosing OperatingPhase = "CLOSING"
 	OperatingBreak   OperatingPhase = "BREAK"
 )
+
+func (world *Environment) GetCurrentPeriod() MealPeriod {
+	if world.Settings.StartTime+world.TimePassed >= world.Settings.Dinner.Open {
+		return world.Settings.Dinner
+	}
+	return world.Settings.Lunch
+}
+
+func (world *Environment) ActiveCashiers() int {
+	if world.GetCurrentPeriod().SecondCashier {
+		return 2
+	}
+	return 1
+}
 
 func New(settings Settings) *Environment {
 	const (
@@ -231,7 +246,8 @@ func New(settings Settings) *Environment {
 			{X: upperCashierX, Y: upperPaymentY},
 		},
 
-		// Starter 2 → Main course
+		FruitPickup: agents.Point{X: fruitLeft + Tile, Y: lowerPickupY},
+
 		MainRoute: []agents.Point{{X: mainLeft + 4*Tile, Y: lowerPickupY}},
 
 		// Main course → Cashier
@@ -244,7 +260,7 @@ func New(settings Settings) *Environment {
 			Position: agents.Point{X: mainLeft + 4*Tile, Y: laneBottom + lowerZoneDepth - 6}, // Behind the pans
 		},
 
-		Cashiers: [MaxCashiers]agents.StaffState{
+		Cashiers: [2]agents.StaffState{
 			{
 				Staff: agents.StaffData{
 					ID:          2,
@@ -337,6 +353,12 @@ func New(settings Settings) *Environment {
 				ColorScore:     0.4,
 				TasteScore:     0.8,
 				SatietyScore:   0.8,
+			},
+			{
+				ID: FruitDishID, Name: "Fruit",
+				Course: agents.Starter, Vegetarian: true,
+				RefillBatch: 10, MaxPortions: 40, StarterCounter: Starter3CounterIndex + 1,
+				ColorScore: 0.8, TasteScore: 0.7, SatietyScore: 0.3,
 			},
 			{
 				ID:         "vegetable",

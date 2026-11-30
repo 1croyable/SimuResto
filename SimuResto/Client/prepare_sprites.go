@@ -19,6 +19,7 @@ type spriteSet struct {
 
 	tray        *ebiten.Image
 	kitchenDoor *ebiten.Image
+	fruitBasket *ebiten.Image
 
 	// homescreen
 	coverTitle, startButton, quitButton *ebiten.Image
@@ -36,6 +37,7 @@ var sprites = sync.OnceValue(func() *spriteSet {
 		wallWood:      loadSprite("tiles/wall_wood.png"),
 		fridge:        loadSprite("props/fridge.png"),
 		fruit:         loadSprite("props/fruit.png"),
+		fruitBasket:   loadSprite("props/fruit_basket_empty.png"),
 		bread:         loadSprite("props/bread.png"),
 		bush:          loadSprite("props/bush.png"),
 		plant:         loadSprite("props/plant.png"),

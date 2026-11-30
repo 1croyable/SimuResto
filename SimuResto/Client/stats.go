@@ -144,6 +144,11 @@ func DrawStats(screen *ebiten.Image, snapshot engine.Snapshot) {
 			stats.StarterCounters[1].DishesCollected,
 		),
 		fmt.Sprintf(
+			"Fruit     : %d students / %d portions",
+			stats.StarterCounters[environment.Starter3CounterIndex].StudentsServed,
+			stats.StarterCounters[environment.Starter3CounterIndex].DishesCollected,
+		),
+		fmt.Sprintf(
 			"Main      : %d dishes",
 			stats.MainCounter.DishesCollected,
 		),
@@ -160,6 +165,10 @@ func DrawStats(screen *ebiten.Image, snapshot engine.Snapshot) {
 		fmt.Sprintf(
 			"Starter 2 : %.2f s",
 			metrics.AverageWaitByCounter["Starter 2"].Seconds(),
+		),
+		fmt.Sprintf(
+			"Fruit     : %.2f s",
+			metrics.AverageWaitByCounter["Fruit"].Seconds(),
 		),
 		fmt.Sprintf(
 			"Main      : %.2f s",

@@ -62,11 +62,27 @@ var (
 )
 
 var (
-	backgroundOnce sync.Once
-	background     *ebiten.Image
+	backgroundOnce         sync.Once
+	emptyFruitBackground   *ebiten.Image
+	stockedFruitBackground *ebiten.Image
 )
 
-// each frame is one draw call
+func drawBackground(screen *ebiten.Image, layout engine.LayoutSnapshot, fruitOnDisplay bool) {
+	backgroundOnce.Do(func() {
+		emptyFruitBackground = buildStaticBackground(layout)
+		stockedFruitBackground = ebiten.NewImage(environment.Width, environment.Height)
+		stockedFruitBackground.DrawImage(emptyFruitBackground, nil)
+
+		drawFruitBasket(emptyFruitBackground, layout.FruitRegion, false)
+		drawFruitBasket(stockedFruitBackground, layout.FruitRegion, true)
+	})
+	background := emptyFruitBackground
+	if fruitOnDisplay {
+		background = stockedFruitBackground
+	}
+	screen.DrawImage(background, nil)
+}
+
 func buildStaticBackground(layout engine.LayoutSnapshot) *ebiten.Image {
 	img := ebiten.NewImage(environment.Width, environment.Height)
 	hall, inside := hallRegion(layout), insideRegion(layout)
@@ -85,9 +101,9 @@ func buildStaticBackground(layout engine.LayoutSnapshot) *ebiten.Image {
 		drawServingCounter(img, region, 1)
 	}
 	drawServingCounter(img, layout.MainRegion, 2)
+	drawFruitCounterExtension(img, layout.FruitRegion)
 
 	drawFridge(img, layout.FridgeRegion)
-	drawFruit(img, layout.FruitRegion)
 	drawCashDesk(img, layout.Cashier1Region, false)
 	drawCashDesk(img, layout.Cashier2Region, true)
 	drawTrayReturn(img, layout.WasteRegion)
@@ -342,16 +358,25 @@ func drawCashDesk(img *ebiten.Image, region environment.Region, setInWall bool) 
 	drawSprite(img, sprites().bread, breadX, breadY)
 }
 
-func drawFruit(img *ebiten.Image, region environment.Region) {
-	if region.Width == 0 {
-		return
-	}
-
+func drawFruitCounterExtension(img *ebiten.Image, region environment.Region) {
 	drawCounterBase(img, region)
-	fruit := sprites().fruit
 
-	for i, kind := range []int{0, 2, 1, 0} {
-		drawSprite(img, subImage(fruit, kind*tile, 0, tile, tile), region.X+float32(i%2)*tile, region.Y+float32(i/2)*tile)
+	// Join the short fruit table to the main counter along their shared edge.
+	edge := region.X + region.Width
+	vector.FillRect(img, edge-1, region.Y+1, 2, region.Height-5, counterWhite, false)
+	vector.FillRect(img, edge-1, region.Y+region.Height-4, 2, 3, counterFront, false)
+}
+
+func drawFruitBasket(img *ebiten.Image, region environment.Region, stocked bool) {
+	var options ebiten.DrawImageOptions
+	options.GeoM.Scale(30.0/tile, 2)
+	options.GeoM.Translate(float64(region.X+1), float64(region.Y+1))
+	img.DrawImage(sprites().fruitBasket, &options)
+
+	if stocked {
+		fruit := subImage(sprites().fruit, 2*tile, 0, tile, tile)
+		options.GeoM.Translate(0, -8)
+		img.DrawImage(fruit, &options)
 	}
 }
 

@@ -8,12 +8,18 @@ import (
 )
 
 const (
-	Starter1Counter = iota
-	Starter2Counter
-	MainCounter
+	Starter1CounterIndex = iota
+	Starter2CounterIndex
+	Starter3CounterIndex
+	MainCounterIndex
 )
 
-const StarterBasketCount = 3
+const (
+	StarterBasketCount  = 3
+	StarterCounterCount = 3
+	CounterCount        = MainCounterIndex + 1
+	FruitDishID         = "fruit"
+)
 
 // CounterStock is the on-display stock of one dish.
 // Each counter is represented by a slice of CounterStock.
@@ -31,21 +37,18 @@ type RestockState struct {
 
 func (w *Environment) counterIndex(d agents.Dish) int {
 	if d.Course == agents.Main {
-		return MainCounter
+		return MainCounterIndex
 	}
-	if d.StarterCounter == 1 {
-		return Starter1Counter
-	}
-	return Starter2Counter
+	return d.StarterCounter - 1
 }
 
-// InitCounters builds the three counter inventories from Menu.
+// InitCounters builds the counter inventories from Menu.
 // No dish starts with displayed stock; only per-dish MaxPortions limits apply.
 func (w *Environment) InitCounters() {
 	if w.Settings.RestockDuration <= 0 {
 		panic("restock duration must be positive")
 	}
-	w.Counters = [3][]CounterStock{}
+	w.Counters = [CounterCount][]CounterStock{}
 
 	for i := range w.Menu {
 		dish := &w.Menu[i]
@@ -53,10 +56,9 @@ func (w *Environment) InitCounters() {
 			panic(fmt.Sprintf("invalid refill batch or maximum portions for %s", dish.ID))
 		}
 		if dish.Course != agents.Main && (dish.Course != agents.Starter ||
-			(dish.StarterCounter != 1 && dish.StarterCounter != 2)) {
+			(dish.StarterCounter < 1 || dish.StarterCounter > StarterCounterCount)) {
 			panic(fmt.Sprintf("invalid counter for %s", dish.ID))
 		}
-
 		idx := w.counterIndex(*dish)
 
 		dish.Portions = 0
@@ -109,6 +111,9 @@ func (w *Environment) RefillOptions() []agents.RestockOption {
 	var options []agents.RestockOption
 
 	for i := range w.Counters {
+		if i == Starter3CounterIndex && !w.GetCurrentPeriod().Fruit {
+			continue
+		}
 		for _, item := range w.Counters[i] {
 			if item.Portions != 0 {
 				continue

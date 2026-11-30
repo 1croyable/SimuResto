@@ -15,12 +15,11 @@ import (
 
 // prerendered background
 func DrawFloorplan(screen *ebiten.Image, snapshot engine.Snapshot) {
-	backgroundOnce.Do(func() { background = buildStaticBackground(snapshot.Layout) })
-	screen.DrawImage(background, nil)
-
 	layout := snapshot.Layout
+	drawBackground(screen, layout, snapshot.FruitOnDisplay)
 	drawDoors(screen, layout, snapshot.OperatingPhase == environment.OperatingOpen)
 	drawStarterBaskets(screen, layout.StarterRegions, snapshot.Stock)
+
 	drawSaucePortions(screen, layout.WaterAndSauceRegion, snapshot.SaucePortions)
 	drawWorkers(screen, snapshot.Staff)
 }
@@ -29,10 +28,13 @@ func drawStarterBaskets(screen *ebiten.Image, regions [2]environment.Region, sto
 	var displayed [2][environment.StarterBasketCount]bool
 	for _, item := range stock {
 		dish := item.Dish
-		if dish.Course != agents.Starter || dish.StarterBasket == 0 {
+		if dish.Course != agents.Starter || dish.StarterCounter > len(regions) {
 			continue
 		}
-		counter, basket := dish.StarterCounter-1, dish.StarterBasket-1
+
+		counter := dish.StarterCounter - 1
+		basket := dish.StarterBasket - 1
+
 		if displayed[counter][basket] {
 			continue
 		}

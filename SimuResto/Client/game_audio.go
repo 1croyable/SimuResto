@@ -32,7 +32,7 @@ const (
 	buttonVolume    = 0.45
 
 	quietCafeteriaVolume = 0.03
-	peakCafeteriaVolume  = 0.32
+	peakCafeteriaVolume  = 3.00
 	cafeteriaFadeTime    = 750 * time.Millisecond
 )
 

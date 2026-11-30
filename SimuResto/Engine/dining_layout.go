@@ -33,7 +33,7 @@ type DiningLayout struct {
 	edges      [][]int
 	waiting    []int
 
-	CheckoutNodes [environment.MaxCashiers]int
+	CheckoutNodes [2]int
 	SauceEntrance int
 	SauceExit     int
 	TrayReturn    int
