@@ -137,9 +137,10 @@ func New(settings Settings) *Environment {
 		dividerTop     = laneTop - 2*Tile // Two-tile wall between the serving line and the dining room.
 
 		// Serving line, left to right: Starter 1, Starter 2, fruit, main course, fridge, lower desk.
+		starterWidth   = StarterBasketCount * 2 * Tile
 		starter1Left   = MapX + 9*Tile
-		starter2Left   = starter1Left + 6*Tile
-		fruitLeft      = starter2Left + 6*Tile
+		starter2Left   = starter1Left + starterWidth
+		fruitLeft      = starter2Left + starterWidth
 		mainLeft       = fruitLeft + 2*Tile
 		fridgeLeft     = mainLeft + 8*Tile
 		lowerDeskLeft  = fridgeLeft + 3*Tile
@@ -186,8 +187,8 @@ func New(settings Settings) *Environment {
 		},
 		StairsRegion: Region{hallLeft + Tile, hallBottom - 5*Tile, hallRight - hallLeft - 2*Tile, 4 * Tile},
 		StarterRegions: [2]Region{
-			{starter1Left, laneBottom, 6 * Tile, 2 * Tile},
-			{starter2Left, laneBottom, 6 * Tile, 2 * Tile},
+			{starter1Left, laneBottom, starterWidth, 2 * Tile},
+			{starter2Left, laneBottom, starterWidth, 2 * Tile},
 		},
 		FruitRegion:  Region{fruitLeft, laneBottom, 2 * Tile, 2 * Tile},
 		MainRegion:   Region{mainLeft, laneBottom, 8 * Tile, lowerZoneDepth},
@@ -219,8 +220,7 @@ func New(settings Settings) *Environment {
 			{X: routeX, Y: mainDoorY}, // door
 			{X: routeX, Y: door2MidY}, // queue-jump limit, in front of door2
 			{X: zigzagX, Y: door2MidY},
-			{X: zigzagX, Y: lowerPickupY},               // cutlery
-			{X: starter1Left + 3*Tile, Y: lowerPickupY}, // Starter 1 counter centre
+			{X: zigzagX, Y: lowerPickupY}, // cutlery, then Starter 1
 		},
 
 		Checkout2Route: []agents.Point{
@@ -230,9 +230,6 @@ func New(settings Settings) *Environment {
 			{X: upperCashierX - 6, Y: upperPaymentY + 8},
 			{X: upperCashierX, Y: upperPaymentY},
 		},
-
-		// Starter 1 → Starter 2
-		Starter2Route: []agents.Point{{X: starter2Left + 3*Tile, Y: lowerPickupY}},
 
 		// Starter 2 → Main course
 		MainRoute: []agents.Point{{X: mainLeft + 4*Tile, Y: lowerPickupY}},
@@ -269,16 +266,51 @@ func New(settings Settings) *Environment {
 		Menu: []agents.Dish{
 			{
 				ID: "salad", Name: "Green salad",
-				Course:     agents.Starter,
-				Vegetarian: true,
-				Portions:   0,
-
+				Course:         agents.Starter,
+				Vegetarian:     true,
+				Portions:       0,
 				RefillBatch:    10,
 				ColorScore:     0.9,
 				TasteScore:     0.7,
 				SatietyScore:   0.3,
 				StarterCounter: 1,
 				MaxPortions:    40,
+			},
+			{
+				ID:             "carrot-salad",
+				Name:           "Carrot salad",
+				Course:         agents.Starter,
+				Vegetarian:     true,
+				RefillBatch:    10,
+				MaxPortions:    40,
+				StarterCounter: 1,
+				ColorScore:     0.7,
+				TasteScore:     0.8,
+				SatietyScore:   0.4,
+			},
+			{
+				ID:             "beet-salad",
+				Name:           "Beet salad",
+				Course:         agents.Starter,
+				Vegetarian:     true,
+				RefillBatch:    10,
+				MaxPortions:    40,
+				StarterCounter: 1,
+				ColorScore:     0.3,
+				TasteScore:     0.6,
+				SatietyScore:   0.5,
+			},
+			{
+				ID:             "cucumber-salad",
+				Name:           "Cucumber salad",
+				Course:         agents.Starter,
+				Vegetarian:     true,
+				RefillBatch:    10,
+				MaxPortions:    40,
+				StarterCounter: 1,
+				ColorScore:     0.8,
+				TasteScore:     0.6,
+				SatietyScore:   0.2,
 			},
 			{
 				ID:         "soup",
@@ -293,6 +325,18 @@ func New(settings Settings) *Environment {
 				SatietyScore:   0.7,
 				StarterCounter: 2,
 				MaxPortions:    40,
+			},
+			{
+				ID:             "lentil-salad",
+				Name:           "Lentil salad",
+				Course:         agents.Starter,
+				Vegetarian:     true,
+				RefillBatch:    10,
+				MaxPortions:    40,
+				StarterCounter: 2,
+				ColorScore:     0.4,
+				TasteScore:     0.8,
+				SatietyScore:   0.8,
 			},
 			{
 				ID:         "vegetable",
@@ -323,6 +367,17 @@ func New(settings Settings) *Environment {
 		},
 
 		SimulationSpeed: 10.0,
+	}
+
+	starterRoutes := [2]*[]agents.Point{&world.Starter1Route, &world.Starter2Route}
+
+	for i, region := range world.StarterRegions {
+		route := starterRoutes[i]
+
+		for basket := range StarterBasketCount {
+			x := float64(region.X) + float64((2*basket+1)*Tile)
+			*route = append(*route, agents.Point{X: x, Y: lowerPickupY})
+		}
 	}
 
 	world.SeatQueue, _ = model.NewQueue(max(1, settings.StudentCount))

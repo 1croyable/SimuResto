@@ -1,6 +1,7 @@
 package client
 
 import (
+	"image"
 	"strconv"
 
 	agents "simuresto/SimuResto/Agents"
@@ -19,8 +20,64 @@ func DrawFloorplan(screen *ebiten.Image, snapshot engine.Snapshot) {
 
 	layout := snapshot.Layout
 	drawDoors(screen, layout, snapshot.OperatingPhase == environment.OperatingOpen)
+	drawStarterBaskets(screen, layout.StarterRegions, snapshot.Stock)
 	drawSaucePortions(screen, layout.WaterAndSauceRegion, snapshot.SaucePortions)
 	drawWorkers(screen, snapshot.Staff)
+}
+
+func drawStarterBaskets(screen *ebiten.Image, regions [2]environment.Region, stock []engine.StockSnapshot) {
+	var displayed [2][environment.StarterBasketCount]bool
+	for _, item := range stock {
+		dish := item.Dish
+		if dish.Course != agents.Starter || dish.StarterBasket == 0 {
+			continue
+		}
+		counter, basket := dish.StarterCounter-1, dish.StarterBasket-1
+		if displayed[counter][basket] {
+			continue
+		}
+
+		displayed[counter][basket] = true
+
+		if dish.Portions > 0 {
+			pan := servingPanRegion(regions[counter], basket, 0)
+			drawSprite(screen, starterBasketFood(dish, int(pan.Width)-4, int(pan.Height)-4), pan.X+2, pan.Y+2)
+		}
+	}
+}
+
+var starterBasketSprites = map[bowlLook]*ebiten.Image{}
+
+func starterBasketFood(dish agents.Dish, width, height int) *ebiten.Image {
+	look := bowlLookOf(dish)
+	if sprite := starterBasketSprites[look]; sprite != nil {
+		return sprite
+	}
+
+	palette := bowlPixelColour(look)
+
+	for pixel, colour := range palette {
+		palette[pixel] = mixColours(colour, glass, float64(glass.A)/255)
+	}
+
+	pixels := [...]bowlPixel{food, food, foodHighlight, food, foodShadow, sideIngredient, food}
+
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+
+	for y := range height {
+		for x := range width {
+			if (y == 0 || y == height-1) && (x < 2 || x >= width-2) {
+				continue
+			}
+			pixel := pixels[(x+3*y+(x/3)*(y/2))%len(pixels)]
+			img.SetNRGBA(x, y, palette[pixel])
+		}
+	}
+
+	sprite := ebiten.NewImageFromImage(img)
+	starterBasketSprites[look] = sprite
+
+	return sprite
 }
 
 func drawDoors(screen *ebiten.Image, layout engine.LayoutSnapshot, open bool) {

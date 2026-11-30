@@ -13,6 +13,8 @@ const (
 	MainCounter
 )
 
+const StarterBasketCount = 3
+
 // CounterStock is the on-display stock of one dish.
 // Each counter is represented by a slice of CounterStock.
 type CounterStock struct {
@@ -56,7 +58,15 @@ func (w *Environment) InitCounters() {
 		}
 
 		idx := w.counterIndex(*dish)
+
 		dish.Portions = 0
+
+		dish.StarterBasket = 0
+
+		if dish.Course == agents.Starter {
+			dish.StarterBasket = len(w.Counters[idx])%StarterBasketCount + 1
+		}
+
 		w.Counters[idx] = append(w.Counters[idx], CounterStock{DishID: dish.ID})
 	}
 }

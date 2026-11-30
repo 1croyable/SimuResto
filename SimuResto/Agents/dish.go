@@ -22,6 +22,7 @@ type Dish struct {
 	SatietyScore float64 // 0–1
 
 	StarterCounter int // 1 or 2 for starters; 0 for main courses
+	StarterBasket  int
 }
 
 type Meal struct {

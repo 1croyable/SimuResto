@@ -286,12 +286,11 @@ func drawStairs(img *ebiten.Image, region environment.Region) {
 func drawServingCounter(img *ebiten.Image, region environment.Region, rows int) {
 	drawCounterBase(img, region)
 	// Steel pans set into the counter, one every two tiles, under a glass cover.
-	pan := float32(2*tile - 6)
 	for row := range rows {
-		y := region.Y + 6 + float32(row)*(tile+4)
-		for x := region.X + 3; x+pan <= region.X+region.Width-3; x += 2 * tile {
-			vector.FillRect(img, x, y, pan, tile-2, steel, false)
-			vector.FillRect(img, x+2, y+2, pan-4, tile-6, steelDark, false)
+		for column := range int(region.Width / (2 * tile)) {
+			pan := servingPanRegion(region, column, row)
+			vector.FillRect(img, pan.X, pan.Y, pan.Width, pan.Height, steel, false)
+			vector.FillRect(img, pan.X+2, pan.Y+2, pan.Width-4, pan.Height-4, steelDark, false)
 		}
 	}
 	// Glass cover over the pans, open towards the kitchen side.
@@ -299,6 +298,14 @@ func drawServingCounter(img *ebiten.Image, region environment.Region, rows int) 
 	vector.FillRect(img, region.X+3, region.Y+2, region.Width-6, cover, glass, false)
 	vector.StrokeRect(img, region.X+3, region.Y+2, region.Width-6, cover, 1, glassEdge, false)
 	vector.StrokeLine(img, region.X+5, region.Y+4, region.X+region.Width-5, region.Y+4, 1, color.NRGBA{R: 255, G: 255, B: 255, A: 160}, false)
+}
+
+func servingPanRegion(counter environment.Region, column, row int) environment.Region {
+	return environment.Region{
+		X:     counter.X + 3 + float32(column)*2*tile,
+		Y:     counter.Y + 6 + float32(row)*(tile+4),
+		Width: 2*tile - 6, Height: tile - 2,
+	}
 }
 
 func drawCounterBase(img *ebiten.Image, region environment.Region) {
