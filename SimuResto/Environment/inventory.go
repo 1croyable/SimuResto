@@ -29,10 +29,34 @@ type CounterStock struct {
 }
 
 type RestockState struct {
-	Active       bool
-	CounterIndex int
-	DishID       string
-	Remaining    time.Duration
+	Active    bool
+	Job       agents.RestockOption
+	Remaining time.Duration
+	Phase     RestockPhase
+}
+
+// RestockPhase tells where the cook is in a refill job.
+// For a dish batch: going to the kitchen door, preparing the batch (working), delivering it to the counter,
+// then going again for the next batch or returning.
+// For a station: going to the station, refilling it (working), then returning.
+type RestockPhase string
+
+const (
+	RestockWorking    RestockPhase = ""                      // Preparing a batch in the kitchen, or refilling the station.
+	RestockGoing      RestockPhase = "going"                 // To the kitchen door (dish) or to the station.
+	RestockDelivering RestockPhase = "delivering"            // From the kitchen door to the counter (dish only).
+	RestockReturning  RestockPhase = "returning to the pans" // Back to the cook's place.
+)
+
+// CounterRegion is where the counter with this index stands.
+func (w *Environment) CounterRegion(counterIndex int) Region {
+	switch counterIndex {
+	case Starter1CounterIndex, Starter2CounterIndex:
+		return w.StarterRegions[counterIndex]
+	case Starter3CounterIndex:
+		return w.FruitRegion
+	}
+	return w.MainRegion
 }
 
 func (w *Environment) counterIndex(d agents.Dish) int {
@@ -105,8 +129,8 @@ func (w *Environment) HasStock(id string, needed int) bool {
 	return w.Stock(id) >= needed
 }
 
-// RefillOptions lists dishes that are completely sold out.
-// Once selected, the cook keeps restocking the same dish to MaxPortions.
+// RefillOptions lists dishes that are completely sold out, then limited stations at or below
+// the restock threshold. Once a dish is selected, the cook keeps restocking it to MaxPortions.
 func (w *Environment) RefillOptions() []agents.RestockOption {
 	var options []agents.RestockOption
 
@@ -125,10 +149,11 @@ func (w *Environment) RefillOptions() []agents.RestockOption {
 			options = append(options, agents.RestockOption{
 				CounterIndex: i,
 				DishID:       item.DishID,
+				Duration:     w.Settings.RestockDuration,
 			})
 		}
 	}
-	return options
+	return append(options, w.stationRefillOptions()...)
 }
 
 // RefillDish completes one restocking batch. The final batch is truncated

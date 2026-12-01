@@ -75,6 +75,7 @@ func (g *Game) Step(dt time.Duration) {
 	}
 
 	cookRestocking := engine.advanceRestocking(world, dt)
+	recordOutOfStockTime(world, dt)
 
 	// logic position update: move each student's PositionAlongRoute
 	g.engine.advanceQueue(world, dt, cookRestocking)

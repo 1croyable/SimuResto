@@ -14,6 +14,7 @@ const (
 	DecideMainCourse
 	DecideLeaveQueue
 	DecideDiningTime
+	DecideStation
 )
 
 type StudentStatus string
@@ -22,7 +23,7 @@ const (
 	Scheduled         StudentStatus = "scheduled"
 	WaitingForFood    StudentStatus = "waiting for food"
 	WaitingForPayment StudentStatus = "waiting for payment"
-	WaitingForSauce   StudentStatus = "waiting for sauce"
+	WaitingAtStation  StudentStatus = "waiting at a water or sauce station"
 
 	Abandoned StudentStatus = "abandoned"
 
@@ -50,7 +51,7 @@ const (
 	TargetStarter3      StudentTarget = "starter3"
 	TargetMain          StudentTarget = "main"
 	TargetCashier       StudentTarget = "cashier"
-	TargetSauce         StudentTarget = "sauce"
+	TargetStation       StudentTarget = "water or sauce station"
 	TargetDining        StudentTarget = "dining"
 	TargetSeatWait      StudentTarget = "waiting for seat"
 	TargetTrash         StudentTarget = "trash"
@@ -58,4 +59,12 @@ const (
 	TargetJoinCompanion StudentTarget = "joining companion"
 	TargetQueueTail     StudentTarget = "returning to queue tail"
 	TargetQueueSlot     StudentTarget = "walking into queue slot"
+)
+
+// StationKind is the kind of self-service station in the dining room.
+type StationKind string
+
+const (
+	Water StationKind = "water"
+	Sauce StationKind = "sauce"
 )

@@ -57,25 +57,18 @@ type Region struct {
 	X, Y, Width, Height float32
 }
 
-type SauceStation struct {
-	Queue    *model.Queue
-	Portions int
-	FreeAt   time.Duration // Simulation time when the last pickup ended.
-}
-
 // the engine updates it and the client draws it.
 type Environment struct {
 	Settings       Settings
 	TimePassed     time.Duration // Total simulated time since starting
 	OperatingPhase OperatingPhase
 
-	Roads               []Region
-	StarterRegions      [2]Region
-	MainRegion          Region
-	CashierRegion       Region
-	Cashier2Region      Region
-	WasteRegion         Region
-	WaterAndSauceRegion Region
+	Roads          []Region
+	StarterRegions [2]Region
+	MainRegion     Region
+	CashierRegion  Region
+	Cashier2Region Region
+	WasteRegion    Region
 
 	Doors         []Region // Main door, then door2 into the zigzag.
 	CutleryRegion Region
@@ -98,6 +91,12 @@ type Environment struct {
 	Checkout1Route []agents.Point
 	ExitRoute      []agents.Point
 
+	// From the cook's place to a dining aisle: through the kitchen door, behind the counters,
+	// then up the passage right of the lower cash desk. The engine continues through the dining aisles.
+	CookToDiningRoute []agents.Point
+	CookHome          agents.Point // The cook's place, behind the main course.
+	BackCorridorY     float64      // Walkway behind the counters, in front of the kitchen doors.
+
 	Checkout2Route []agents.Point
 
 	StudentStates []agents.StudentState
@@ -108,7 +107,9 @@ type Environment struct {
 	Menu     []agents.Dish
 	Counters [CounterCount][]CounterStock
 	Restock  RestockState
-	Sauce    SauceStation
+
+	// Water fountains and sauce, in the dining room.
+	Stations []Station
 
 	Queue *model.Queue
 
@@ -219,8 +220,15 @@ func New(settings Settings) *Environment {
 			{upperWallEnd - Tile, dividerTop + Tile, Tile, Tile},
 			{trayWallLeft, dividerTop, 2 * Tile, kitchenTop - dividerTop},
 		},
-		WasteRegion:         Region{MapX + 51*Tile, laneBottom, 17 * Tile, lowerZoneDepth},
-		WaterAndSauceRegion: Region{MapX + 17*Tile, laneTop - 4*Tile, 3 * Tile, 2 * Tile},
+		WasteRegion: Region{MapX + 51*Tile, laneBottom, 17 * Tile, lowerZoneDepth},
+
+		// To move a station or add one, only edit this list.
+		Stations: []Station{
+			// Fountain on the aisle left of the sauce; its queue goes up the aisle.
+			{Kind: agents.Water, Region: Region{MapX + 14*Tile, laneTop - 4*Tile, 2 * Tile, 2 * Tile}, QueueDir: agents.Vector{Y: -1}},
+			// Sauce; its queue goes right along the wall.
+			{Kind: agents.Sauce, Region: Region{MapX + 17*Tile, laneTop - 4*Tile, 3 * Tile, 2 * Tile}, QueueDir: agents.Vector{X: 1}},
+		},
 
 		KitchenRegion: Region{kitchenLeft, kitchenTop, kitchenRight - kitchenLeft, Height - kitchenTop},
 		KitchenDoors: []Region{
@@ -258,6 +266,15 @@ func New(settings Settings) *Environment {
 		Cook: agents.StaffState{
 			Staff:    agents.StaffData{ID: 1, Role: agents.Server, ServiceTime: settings.ServiceTime},
 			Position: agents.Point{X: mainLeft + 4*Tile, Y: laneBottom + lowerZoneDepth - 6}, // Behind the pans
+		},
+		CookHome:      agents.Point{X: mainLeft + 4*Tile, Y: laneBottom + lowerZoneDepth - 6},
+		BackCorridorY: kitchenTop - Tile,
+		CookToDiningRoute: []agents.Point{
+			{X: mainLeft + 4*Tile, Y: laneBottom + lowerZoneDepth - 6}, // The cook's place
+			{X: mainLeft + 4*Tile, Y: kitchenTop + Tile},               // Kitchen door, to fetch the sauce
+			{X: mainLeft + 4*Tile, Y: kitchenTop - Tile},               // Behind the counters
+			{X: passageLeft + Tile, Y: kitchenTop - Tile},              // Below the passage
+			{X: passageLeft + Tile, Y: laneBottom - Tile/2},            // Up the passage, to the dining aisle
 		},
 
 		Cashiers: [2]agents.StaffState{
@@ -407,8 +424,7 @@ func New(settings Settings) *Environment {
 	world.InitCounters()
 
 	world.Queue, _ = model.NewQueue(settings.StudentCount)
-	world.Sauce.Queue, _ = model.NewQueue(settings.SauceCapacity)
-	world.Sauce.Portions = settings.SaucePortions
+	world.initStations()
 
 	world.StudentStates = make([]agents.StudentState, 0, settings.StudentCount)
 

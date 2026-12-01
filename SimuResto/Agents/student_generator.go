@@ -5,7 +5,10 @@ import (
 	"time"
 )
 
-const saucePreferenceProbability = 0.50 // how likely are students want sauce?
+const (
+	saucePreferenceProbability = 0.50 // how likely are students want sauce?
+	waterPreferenceProbability = 0.60 // how likely are students want water?
+)
 
 // StudentGenerator creates one student's attributes at the moment of arrival.
 type StudentGenerator struct {
@@ -32,5 +35,6 @@ func (g *StudentGenerator) Generate(id int, arrivalTime time.Duration) StudentDa
 		TasteWeight:   rand.Float64(),
 		SatietyWeight: rand.Float64(),
 		WantsSauce:    rand.Float64() < saucePreferenceProbability,
+		WantsWater:    rand.Float64() < waterPreferenceProbability,
 	}
 }
