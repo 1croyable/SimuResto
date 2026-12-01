@@ -8,25 +8,28 @@ func (staff *StaffState) decideRestock(obs RestockObservation, elapsed time.Dura
 		return decision // Finish serving the main course before taking a refill job.
 	}
 
-	remaining := obs.RemainingTime
+	// New job: choose it. The cook first walks to the kitchen or the station,
+	// so the job time only starts on a later decision, once there.
 	if !obs.Active {
-		if len(obs.Options) == 0 || obs.Duration <= 0 {
+		if len(obs.Options) == 0 {
 			return decision
 		}
-		// Empty dishes are ordered by counter and menu.
-		selected := obs.Options[0]
-		decision.RestockDishID = selected.DishID
-		decision.RestockCounter = selected.CounterIndex
-		remaining = obs.Duration
-	} else {
-		decision.RestockDishID = obs.DishID
-		decision.RestockCounter = obs.CounterIndex
-
-		// The previous batch finished; start another fixed-duration batch.
-		if remaining <= 0 {
-			remaining = obs.Duration
+		decision.RestockJob = chooseRestockJob(obs.Options)
+		if decision.RestockJob.Duration <= 0 {
+			return StaffDecision{}
 		}
+		decision.Restocking = true
+		decision.RemainingTime = decision.RestockJob.Duration
+		return decision
 	}
+
+	// Job in progress: count the time spent on it.
+	decision.RestockJob = obs.Job
+	remaining := obs.RemainingTime
+	if remaining <= 0 {
+		remaining = obs.Duration // The previous dish batch was delivered; prepare another one.
+	}
+	decision.Restocking = true
 
 	if elapsed < 0 {
 		elapsed = 0
@@ -35,4 +38,14 @@ func (staff *StaffState) decideRestock(obs RestockObservation, elapsed time.Dura
 	decision.RemainingTime = remaining - decision.BusyTime
 	decision.RestockCompleted = decision.RemainingTime <= 0
 	return decision
+}
+
+// chooseRestockJob refills sold-out dishes first (ordered by counter and menu), then the sauce.
+func chooseRestockJob(options []RestockOption) RestockOption {
+	for _, option := range options {
+		if !option.IsStation {
+			return option
+		}
+	}
+	return options[0]
 }

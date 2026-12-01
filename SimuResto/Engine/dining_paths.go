@@ -157,3 +157,27 @@ func (layout *DiningLayout) buildWaitingLoop(corners ...int) {
 func (layout *DiningLayout) NextWaitingNode(node int) int {
 	return layout.waiting[node]
 }
+
+// alignedNode returns the closest node reached from point by a clear straight line, horizontal or vertical.
+// With a non-zero direction, only nodes at point or beyond it in that direction count.
+func (layout *DiningLayout) alignedNode(point agents.Point, direction agents.Vector) int {
+	const epsilon = 0.01
+	best, bestDistance := -1, math.Inf(1)
+	for node, p := range layout.nodes {
+		dx, dy := p.X-point.X, p.Y-point.Y
+		if math.Abs(dx) > epsilon && math.Abs(dy) > epsilon {
+			continue // Not on the same row or column.
+		}
+		if dx*direction.X+dy*direction.Y < -epsilon {
+			continue // Behind point.
+		}
+		distance := math.Abs(dx) + math.Abs(dy)
+		if distance < bestDistance && layout.clear(point, p) {
+			best, bestDistance = node, distance
+		}
+	}
+	if best == -1 {
+		panic(fmt.Sprintf("no dining aisle in line with %v: move the station or change its queue direction", point))
+	}
+	return best
+}

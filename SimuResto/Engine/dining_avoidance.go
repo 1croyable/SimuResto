@@ -40,7 +40,7 @@ func diningWalkHeading(world *environment.Environment, student *agents.StudentSt
 	var route []agents.Point
 
 	switch student.Target {
-	case agents.TargetDining, agents.TargetSeatWait, agents.TargetSauce, agents.TargetTrash:
+	case agents.TargetDining, agents.TargetSeatWait, agents.TargetStation, agents.TargetTrash:
 		route = student.DiningRoute
 	case agents.TargetExit:
 		route = world.ExitRoute

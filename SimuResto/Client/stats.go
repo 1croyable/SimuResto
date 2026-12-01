@@ -128,6 +128,34 @@ func DrawStats(screen *ebiten.Image, snapshot engine.Snapshot) {
 		),
 	}
 
+	// Left panel, continued: water and sauce stations.
+	leftLines = append(leftLines,
+		"",
+		"WATER & SAUCE (SERVED / QUEUE / AVG VISIT)",
+	)
+
+	for i, station := range snapshot.Layout.Stations {
+		status := snapshot.Stations[i]
+		line := fmt.Sprintf(
+			"%d. %-5s : %d / %d / %.0f s",
+			i+1,
+			station.Kind,
+			status.Served,
+			status.QueueLen,
+			status.AverageVisit.Seconds(),
+		)
+		if station.Limited {
+			line += fmt.Sprintf(", stock %d", status.Portions)
+		}
+		leftLines = append(leftLines, line)
+	}
+
+	leftLines = append(leftLines,
+		fmt.Sprintf("Sauce restocks  : %d", stats.SauceRestocks),
+		fmt.Sprintf("Sauce empty for : %.0f s", stats.OutOfStockTime.Seconds()),
+		fmt.Sprintf("Errands given up: %d", stats.ErrandsGivenUp),
+	)
+
 	// Right panel: operational statistics.
 	rightLines := []string{
 		"SIMURESTO - OPERATIONS",

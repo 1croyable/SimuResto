@@ -36,8 +36,10 @@ type StudentState struct {
 
 	CashierIndex int // 0 lower cahier, 1 upper
 
-	RetrySauce           bool
-	RemainingSaucePickup time.Duration
+	Errands         []StationKind // What the student still wants to fetch: water, sauce.
+	StationIndex    int           // Index in Environment.Stations of the station being visited.
+	RemainingPickup time.Duration // Time left to serve oneself at that station.
+	StationJoinedAt time.Duration // Simulation time when the student joined that station's queue.
 
 	AbandonRoute []Point
 
@@ -57,6 +59,20 @@ type StaffState struct {
 	Position        Point
 	ServiceTimeLeft time.Duration
 	ServiceDuration time.Duration
+
+	// Route followed while walking, e.g. the cook's trip to refill the sauce.
+	Route        []Point
+	NextWaypoint int
+}
+
+// Walk follows the route at walkingSpeed map units per second and returns the unused time.
+func (staff *StaffState) Walk(walkingSpeed float64, dt time.Duration) time.Duration {
+	return WalkRoute(&staff.Position, &staff.NextWaypoint, staff.Route, walkingSpeed, dt)
+}
+
+// Arrived reports whether the staff member has reached the end of their route.
+func (staff *StaffState) Arrived() bool {
+	return staff.NextWaypoint >= len(staff.Route)
 }
 
 func CarriesTray(status StudentStatus, target StudentTarget, meal Meal) bool {

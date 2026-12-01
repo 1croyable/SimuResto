@@ -52,6 +52,7 @@ var (
 	binLid   = color.RGBA{R: 128, G: 136, B: 146, A: 255}
 
 	sauceStationColor = color.RGBA{R: 70, G: 113, B: 140, A: 255}
+	waterStationColor = color.RGBA{R: 120, G: 190, B: 230, A: 255}
 
 	kitchenWall      = color.RGBA{R: 196, G: 202, B: 210, A: 255}
 	kitchenWallShine = color.RGBA{R: 224, G: 228, B: 234, A: 255}
@@ -107,7 +108,9 @@ func buildStaticBackground(layout engine.LayoutSnapshot) *ebiten.Image {
 	drawCashDesk(img, layout.Cashier1Region, false)
 	drawCashDesk(img, layout.Cashier2Region, true)
 	drawTrayReturn(img, layout.WasteRegion)
-	drawSauceStation(img, layout.WaterAndSauceRegion)
+	for _, station := range layout.Stations {
+		drawStation(img, station)
+	}
 	drawDiningFurniture(img, layout)
 	drawExitSign(img, layout.ExitRoute)
 
@@ -435,8 +438,13 @@ func drawTrayReturn(img *ebiten.Image, region environment.Region) {
 	ebitenutil.DebugPrintAt(img, "Tray return", int(region.X)+4, int(region.Y+region.Height)-18)
 }
 
-func drawSauceStation(img *ebiten.Image, region environment.Region) {
-	vector.FillRect(img, region.X, region.Y, region.Width, region.Height, sauceStationColor, false)
+func drawStation(img *ebiten.Image, station engine.StationLayout) {
+	region := station.Region
+	fill := sauceStationColor
+	if station.Kind == agents.Water {
+		fill = waterStationColor
+	}
+	vector.FillRect(img, region.X, region.Y, region.Width, region.Height, fill, false)
 	vector.StrokeRect(img, region.X, region.Y, region.Width, region.Height, 1, steelDark, false)
 }
 

@@ -26,6 +26,7 @@ type StudentData struct {
 	SatietyWeight float64
 	Vegetarian    bool
 	WantsSauce    bool
+	WantsWater    bool
 }
 
 type StudentObservation struct {
@@ -38,6 +39,8 @@ type StudentObservation struct {
 	Temperature   float64
 	MinDiningTime time.Duration
 	MaxDiningTime time.Duration
+	Stations      []StationView // Water and sauce stations, for DecideStation.
+	MaxQueue      int           // Longest station queue the student accepts to join.
 }
 
 type StudentDecision struct {
@@ -45,13 +48,23 @@ type StudentDecision struct {
 	DishID     string
 	StarterIDs []string
 	DiningTime time.Duration
+
+	JoinStation  bool
+	StationIndex int
 }
 
 // Walk follows the route at walkingSpeed map units per second and returns the unused time.
 func (studentStatus *StudentState) Walk(route []Point, walkingSpeed float64, dt time.Duration) time.Duration {
-	for studentStatus.NextWaypoint < len(route) {
-		target := route[studentStatus.NextWaypoint]
-		dx, dy := target.X-studentStatus.Position.X, target.Y-studentStatus.Position.Y
+	return WalkRoute(&studentStatus.Position, &studentStatus.NextWaypoint, route, walkingSpeed, dt)
+}
+
+// WalkRoute moves position towards route[*nextWaypoint], then the following waypoints,
+// at walkingSpeed map units per second. It returns the unused time once the route is finished.
+// Students and staff both walk with it.
+func WalkRoute(position *Point, nextWaypoint *int, route []Point, walkingSpeed float64, dt time.Duration) time.Duration {
+	for *nextWaypoint < len(route) {
+		target := route[*nextWaypoint]
+		dx, dy := target.X-position.X, target.Y-position.Y
 		distance := math.Hypot(dx, dy)
 		// total time needed to reach the next route point
 		travelTime := time.Duration(math.Round(distance / walkingSpeed * float64(time.Second)))
@@ -61,13 +74,13 @@ func (studentStatus *StudentState) Walk(route []Point, walkingSpeed float64, dt 
 			fraction := walkingSpeed * dt.Seconds() / distance
 
 			// Move a part of the way toward the next point
-			studentStatus.Position.X += dx * fraction
-			studentStatus.Position.Y += dy * fraction
+			position.X += dx * fraction
+			position.Y += dy * fraction
 			return 0
 		}
 
-		studentStatus.Position = target
-		studentStatus.NextWaypoint++
+		*position = target
+		*nextWaypoint++
 		dt -= travelTime
 	}
 
@@ -98,6 +111,9 @@ func (studentStatus *StudentState) Decide(state StudentObservation) StudentDecis
 		probabilityThisUpdate := -math.Expm1(state.Elapsed.Seconds() * math.Log1p(-probabilityPerSecond))
 
 		return StudentDecision{Leave: rand.Float64() < probabilityThisUpdate}
+	case DecideStation:
+		index := studentStatus.chooseStation(state.Stations, state.MaxQueue)
+		return StudentDecision{JoinStation: index >= 0, StationIndex: index}
 	case DecideMainCourse:
 		return StudentDecision{
 			DishID: studentStatus.chooseDish(state.Dishes, state.Temperature),
