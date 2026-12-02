@@ -23,6 +23,7 @@ const (
 	checkEvery     = 100                    // steps between "all done" checks
 	runsPerSetting = 3                      // repetitions for each parameter setting
 	studentCount   = 1000                   // students per day (lunch and dinner together)
+	maxCashiers    = 2                      // most cashiers a day can have
 	leadIn         = 30 * time.Minute       // empty time simulated before a service opens
 	outputFile     = "results.csv"          // CSV written by -batch
 )
@@ -87,8 +88,8 @@ func parseCashiers(list string) ([]int, error) {
 	var counts []int
 	for _, part := range strings.Split(list, ",") {
 		n, err := strconv.Atoi(strings.TrimSpace(part))
-		if err != nil || n < 1 || n > environment.MaxCashiers {
-			return nil, fmt.Errorf("invalid cashier count %q (must be 1 to %d)", part, environment.MaxCashiers)
+		if err != nil || n < 1 || n > maxCashiers {
+			return nil, fmt.Errorf("invalid cashier count %q (must be 1 to %d)", part, maxCashiers)
 		}
 		counts = append(counts, n)
 	}
@@ -223,7 +224,8 @@ func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string
 			defer func() { <-slots }() // give the slot back when finished
 
 			settings := environment.DefaultSettings()
-			settings.Cashiers = j.cashiers
+			settings.Lunch.SecondCashier = j.cashiers == 2
+			settings.Dinner.SecondCashier = j.cashiers == 2
 			settings.ServiceTime = j.service
 			settings.PaymentTime = j.payment
 			closeClock := configure(&settings, j.meal, j.students)
