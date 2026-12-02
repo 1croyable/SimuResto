@@ -428,11 +428,23 @@ func drawCutlery(img *ebiten.Image, region environment.Region) {
 
 func drawTrayReturn(img *ebiten.Image, region environment.Region) {
 	drawCounterBase(img, region)
-	for x := region.X + tile; x+tile <= region.X+region.Width-tile; x += 2 * tile {
-		vector.FillRect(img, x, region.Y+tile, tile, 2*tile, binColor, false)
-		vector.FillRect(img, x-1, region.Y+tile-2, tile+2, 4, binLid, false)
+	silver := color.RGBA{R: 150, G: 155, B: 162, A: 255}
+
+	// racks on the left, like the cutlery rack at the entrance (nobody walks there)
+	for _, y := range []float32{region.Y + 8, region.Y + 34} {
+		vector.FillRect(img, region.X+6, y, 96, 22, steel, false)
+		for dx := float32(10); dx < 96; dx += 6 {
+			vector.StrokeLine(img, region.X+dx, y+4, region.X+dx, y+18, 1.5, silver, false)
+		}
 	}
-	ebitenutil.DebugPrintAt(img, "Tray return", int(region.X)+4, int(region.Y+region.Height)-18)
+
+	// four bins in front of the belt
+	for i := float32(0); i < 4; i++ {
+		x := region.X + 140 + i*30
+		vector.FillRect(img, x, region.Y+10, tile, 26, binColor, false)
+		vector.FillRect(img, x-1, region.Y+8, tile+2, 4, binLid, false)
+	}
+	ebitenutil.DebugPrintAt(img, "Tray return", int(region.X)-2, int(region.Y)-16)
 }
 
 func drawSauceStation(img *ebiten.Image, region environment.Region) {
