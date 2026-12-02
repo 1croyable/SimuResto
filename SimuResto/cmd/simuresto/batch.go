@@ -28,7 +28,6 @@ const (
 	outputFile     = "results.csv"          // CSV written by -batch
 )
 
-// Command-line options. They are registered here, so main.go only has to call flag.Parse().
 var (
 	batchMode    = flag.Bool("batch", false, "run headless simulations and write a CSV")
 	runsFlag     = flag.Int("runs", runsPerSetting, "repetitions per setting (with -batch)")
@@ -38,10 +37,10 @@ var (
 	mealFlag     = flag.String("meal", "both", "lunch, dinner or both (with -batch)")
 	serviceFlag  = flag.String("service", "", "main course service times to compare, e.g. 1s,2s,3s (default: the simulation default, with -batch)")
 	paymentFlag  = flag.String("payment", "", "payment times to compare, e.g. 2s,4s (default: the simulation default, with -batch)")
+	restockFlag  = flag.String("restock", "", "cook restock times to compare, e.g. 5s,10s (default: the simulation default, with -batch)")
 	outFlag      = flag.String("out", outputFile, "output CSV file (with -batch)")
 )
 
-// runBatchFromFlags checks the command-line options and starts the batch.
 func runBatchFromFlags() {
 	if *runsFlag < 1 || *stepFlag <= 0 {
 		log.Fatal("-runs must be at least 1, -step must be positive")
@@ -67,10 +66,13 @@ func runBatchFromFlags() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	runBatch(*runsFlag, studentList, counts, meals, services, payments, *stepFlag, *outFlag)
+	restocks, err := parseDurations(*restockFlag, defaults.RestockDuration)
+	if err != nil {
+		log.Fatal(err)
+	}
+	runBatch(*runsFlag, studentList, counts, meals, services, payments, restocks, *stepFlag, *outFlag)
 }
 
-// parseStudents turns "500,1000" into []int{500, 1000} and checks every value.
 func parseStudents(list string) ([]int, error) {
 	var counts []int
 	for _, part := range strings.Split(list, ",") {
@@ -83,7 +85,6 @@ func parseStudents(list string) ([]int, error) {
 	return counts, nil
 }
 
-// parseCashiers turns "1,2" into []int{1, 2} and checks every value.
 func parseCashiers(list string) ([]int, error) {
 	var counts []int
 	for _, part := range strings.Split(list, ",") {
@@ -96,7 +97,6 @@ func parseCashiers(list string) ([]int, error) {
 	return counts, nil
 }
 
-// parseDurations turns "1s,2s" into a list of durations. An empty list gives the default value alone.
 func parseDurations(list string, def time.Duration) ([]time.Duration, error) {
 	if strings.TrimSpace(list) == "" {
 		return []time.Duration{def}, nil
@@ -112,8 +112,6 @@ func parseDurations(list string, def time.Duration) ([]time.Duration, error) {
 	return durations, nil
 }
 
-// parseMeals turns "lunch", "dinner" or "both" into the list of meals to simulate.
-// Meals are simulated separately, so the empty afternoon is skipped.
 func parseMeals(name string) ([]string, error) {
 	switch name {
 	case "lunch", "dinner":
@@ -124,8 +122,6 @@ func parseMeals(name string) ([]string, error) {
 	return nil, fmt.Errorf("invalid meal %q (must be lunch, dinner or both)", name)
 }
 
-// configure restricts the settings to one meal and returns the clock time
-// at which that meal closes.
 func configure(settings *environment.Settings, meal string, students int) time.Duration {
 	dinnerStudents := int(math.Round(float64(students) * settings.DinnerShare))
 	if meal == "lunch" {
@@ -140,7 +136,6 @@ func configure(settings *environment.Settings, meal string, students int) time.D
 	return settings.Dinner.Close
 }
 
-// runOne runs one headless simulation and returns the final snapshot and the simulated time elapsed.
 func runOne(settings environment.Settings, closeClock, dt time.Duration) (engine.Snapshot, time.Duration) {
 	world := environment.New(settings)
 	game := engine.NewGame(world)
@@ -162,7 +157,6 @@ func runOne(settings environment.Settings, closeClock, dt time.Duration) (engine
 	return game.Snapshot(), world.TimePassed
 }
 
-// allDone reports whether every student has finished or abandoned.
 func allDone(game *engine.Game) bool {
 	students := game.Snapshot().Students
 	if len(students) == 0 {
@@ -177,34 +171,33 @@ func allDone(game *engine.Game) bool {
 	return true
 }
 
-// job is one simulation run: a student count, a meal, a parameter setting and the repetition number.
 type job struct {
 	students int // students per day (lunch and dinner together)
 	meal     string
 	cashiers int
 	service  time.Duration // main course service time
 	payment  time.Duration // payment time at the cashier
+	restock  time.Duration // time the cook needs to refill one dish
 	run      int
 }
 
-// result keeps the outcome of one job so it can be written to the CSV later.
 type result struct {
 	job     job
 	snap    engine.Snapshot
 	elapsed time.Duration
 }
 
-// runBatch runs every job in parallel (at most one per CPU core)
-// and writes one CSV row per run.
-func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string, services, payments []time.Duration, dt time.Duration, out string) {
+func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string, services, payments, restocks []time.Duration, dt time.Duration, out string) {
 	var jobs []job
 	for _, students := range studentCounts {
 		for _, meal := range meals {
 			for _, cashiers := range cashierCounts {
 				for _, service := range services {
 					for _, payment := range payments {
-						for run := 1; run <= runs; run++ {
-							jobs = append(jobs, job{students: students, meal: meal, cashiers: cashiers, service: service, payment: payment, run: run})
+						for _, restock := range restocks {
+							for run := 1; run <= runs; run++ {
+								jobs = append(jobs, job{students: students, meal: meal, cashiers: cashiers, service: service, payment: payment, restock: restock, run: run})
+							}
 						}
 					}
 				}
@@ -228,12 +221,13 @@ func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string
 			settings.Dinner.SecondCashier = j.cashiers == 2
 			settings.ServiceTime = j.service
 			settings.PaymentTime = j.payment
+			settings.RestockDuration = j.restock
 			closeClock := configure(&settings, j.meal, j.students)
 
 			snap, elapsed := runOne(settings, closeClock, dt)
 			// each goroutine writes only its own index, so no lock is needed
 			results[i] = result{job: j, snap: snap, elapsed: elapsed}
-			fmt.Printf("students=%d %s cashiers=%d service=%s payment=%s run=%d done\n", j.students, j.meal, j.cashiers, j.service, j.payment, j.run)
+			fmt.Printf("students=%d %s cashiers=%d service=%s payment=%s restock=%s run=%d done\n", j.students, j.meal, j.cashiers, j.service, j.payment, j.restock, j.run)
 		}()
 	}
 	wg.Wait() // block until every run has finished
@@ -248,7 +242,7 @@ func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string
 	w := csv.NewWriter(file)
 	defer w.Flush()
 	w.Write([]string{
-		"day_students", "meal", "cashiers", "service_s", "payment_s", "run", "students", "duration_min", "completed", "abandoned",
+		"day_students", "meal", "cashiers", "service_s", "payment_s", "restock_s", "run", "students", "duration_min", "completed", "abandoned",
 		"abandon_rate", "avg_wait_s", "avg_wait_starter1_s", "avg_wait_starter2_s",
 		"avg_wait_main_s", "avg_wait_cashier_s", "max_wait_main_s", "max_wait_cashier_s",
 		"max_queue", "meals_per_min", "util_cook_pct", "util_cashier_pct",
@@ -262,6 +256,7 @@ func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string
 			fmt.Sprint(r.job.cashiers),
 			fmt.Sprintf("%.1f", r.job.service.Seconds()),
 			fmt.Sprintf("%.1f", r.job.payment.Seconds()),
+			fmt.Sprintf("%.1f", r.job.restock.Seconds()),
 			fmt.Sprint(r.job.run),
 			fmt.Sprint(m.TotalStudents),
 			fmt.Sprintf("%.1f", r.elapsed.Minutes()),
