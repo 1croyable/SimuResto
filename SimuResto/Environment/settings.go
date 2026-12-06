@@ -130,11 +130,12 @@ func DefaultSettings() Settings {
 
 // used for UI
 type SettingField struct {
-	Key   string
-	Group string
-	Label string
-	Value string
-	Hint  string
+	Key    string
+	Group  string
+	Label  string
+	Value  string
+	Hint   string
+	IsBool bool
 }
 
 var durationType = reflect.TypeOf(time.Duration(0))
@@ -189,13 +190,14 @@ func collectFields(fields []SettingField, value reflect.Value, prefix, group str
 				entry.Hint = "1 or 3.3 EUR"
 			}
 		case value.Kind() == reflect.Bool:
-			entry.Value = "0"
+			entry.IsBool = true
+			entry.Value = "No"
 
 			if value.Bool() {
-				entry.Value = "1"
+				entry.Value = "Yes"
 			}
 
-			entry.Hint = "0 = off / 1 = on"
+			entry.Hint = "click or Space to toggle (Yes / No)"
 		default:
 			continue
 		}
@@ -250,8 +252,14 @@ func (s *Settings) SetField(key, input string) error {
 		}
 	case value.Kind() == reflect.Bool:
 		var enabled bool
-
-		enabled, err = strconv.ParseBool(input)
+		switch strings.ToLower(input) {
+		case "yes":
+			enabled = true
+		case "no":
+			enabled = false
+		default:
+			enabled, err = strconv.ParseBool(input)
+		}
 		if err == nil {
 			value.SetBool(enabled)
 		}
