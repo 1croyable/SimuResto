@@ -157,6 +157,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	// Read the cached snapshot from Engine.
 	snapshot := g.Simulation.Snapshot()
 	client.DrawFloorplan(screen, snapshot)
+	client.DrawTrayCarousel(screen, snapshot.Layout.WasteRegion, snapshot)
 
 	client.DrawStudents(screen, snapshot)
 
