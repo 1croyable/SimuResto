@@ -14,6 +14,7 @@ import (
 	"time"
 
 	agents "simuresto/SimuResto/Agents"
+	randomness "simuresto/SimuResto/Agents/Randomness"
 	engine "simuresto/SimuResto/Engine"
 	environment "simuresto/SimuResto/Environment"
 )
@@ -38,6 +39,7 @@ var (
 	serviceFlag  = flag.String("service", "", "main course service times to compare, e.g. 1s,2s,3s (default: the simulation default, with -batch)")
 	paymentFlag  = flag.String("payment", "", "payment times to compare, e.g. 2s,4s (default: the simulation default, with -batch)")
 	restockFlag  = flag.String("restock", "", "cook restock times to compare, e.g. 5s,10s (default: the simulation default, with -batch)")
+	priceFlag    = flag.String("price", "", "meal prices (EUR) to compare, e.g. 3.3,1 (default: the simulation default, with -batch)")
 	outFlag      = flag.String("out", outputFile, "output CSV file (with -batch)")
 )
 
@@ -70,7 +72,11 @@ func runBatchFromFlags() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	runBatch(*runsFlag, studentList, counts, meals, services, payments, restocks, *stepFlag, *outFlag)
+	prices, err := parsePrices(*priceFlag, defaults.MealPrice)
+	if err != nil {
+		log.Fatal(err)
+	}
+	runBatch(*runsFlag, studentList, counts, meals, services, payments, restocks, prices, *stepFlag, *outFlag)
 }
 
 func parseStudents(list string) ([]int, error) {
@@ -110,6 +116,21 @@ func parseDurations(list string, def time.Duration) ([]time.Duration, error) {
 		durations = append(durations, d)
 	}
 	return durations, nil
+}
+
+func parsePrices(list string, def float64) ([]float64, error) {
+	if strings.TrimSpace(list) == "" {
+		return []float64{def}, nil
+	}
+	var prices []float64
+	for _, part := range strings.Split(list, ",") {
+		p, err := strconv.ParseFloat(strings.TrimSpace(part), 64)
+		if err != nil || (math.Abs(p-randomness.ReducedMealPrice) > 1e-9 && math.Abs(p-randomness.ReferenceMealPrice) > 1e-9) {
+			return nil, fmt.Errorf("invalid meal price %q (must be 1 or 3.3)", part)
+		}
+		prices = append(prices, p)
+	}
+	return prices, nil
 }
 
 func parseMeals(name string) ([]string, error) {
@@ -178,6 +199,7 @@ type job struct {
 	service  time.Duration // main course service time
 	payment  time.Duration // payment time at the cashier
 	restock  time.Duration // time the cook needs to refill one dish
+	price    float64       // meal price in EUR (1 or 3.3)
 	run      int
 }
 
@@ -187,7 +209,7 @@ type result struct {
 	elapsed time.Duration
 }
 
-func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string, services, payments, restocks []time.Duration, dt time.Duration, out string) {
+func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string, services, payments, restocks []time.Duration, prices []float64, dt time.Duration, out string) {
 	var jobs []job
 	for _, students := range studentCounts {
 		for _, meal := range meals {
@@ -195,8 +217,10 @@ func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string
 				for _, service := range services {
 					for _, payment := range payments {
 						for _, restock := range restocks {
-							for run := 1; run <= runs; run++ {
-								jobs = append(jobs, job{students: students, meal: meal, cashiers: cashiers, service: service, payment: payment, restock: restock, run: run})
+							for _, price := range prices {
+								for run := 1; run <= runs; run++ {
+									jobs = append(jobs, job{students: students, meal: meal, cashiers: cashiers, service: service, payment: payment, restock: restock, price: price, run: run})
+								}
 							}
 						}
 					}
@@ -222,12 +246,13 @@ func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string
 			settings.ServiceTime = j.service
 			settings.PaymentTime = j.payment
 			settings.RestockDuration = j.restock
+			settings.MealPrice = j.price
 			closeClock := configure(&settings, j.meal, j.students)
 
 			snap, elapsed := runOne(settings, closeClock, dt)
 			// each goroutine writes only its own index, so no lock is needed
 			results[i] = result{job: j, snap: snap, elapsed: elapsed}
-			fmt.Printf("students=%d %s cashiers=%d service=%s payment=%s restock=%s run=%d done\n", j.students, j.meal, j.cashiers, j.service, j.payment, j.restock, j.run)
+			fmt.Printf("students=%d %s cashiers=%d service=%s payment=%s restock=%s price=%.1f run=%d done\n", j.students, j.meal, j.cashiers, j.service, j.payment, j.restock, j.price, j.run)
 		}()
 	}
 	wg.Wait() // block until every run has finished
@@ -242,7 +267,7 @@ func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string
 	w := csv.NewWriter(file)
 	defer w.Flush()
 	w.Write([]string{
-		"day_students", "meal", "cashiers", "service_s", "payment_s", "restock_s", "run", "students", "duration_min", "completed", "abandoned",
+		"day_students", "meal", "cashiers", "service_s", "payment_s", "restock_s", "price_eur", "run", "students", "duration_min", "completed", "abandoned",
 		"abandon_rate", "avg_wait_s", "avg_wait_starter1_s", "avg_wait_starter2_s",
 		"avg_wait_main_s", "avg_wait_cashier_s", "max_wait_main_s", "max_wait_cashier_s",
 		"max_queue", "meals_per_min", "util_cook_pct", "util_cashier_pct",
@@ -257,6 +282,7 @@ func runBatch(runs int, studentCounts []int, cashierCounts []int, meals []string
 			fmt.Sprintf("%.1f", r.job.service.Seconds()),
 			fmt.Sprintf("%.1f", r.job.payment.Seconds()),
 			fmt.Sprintf("%.1f", r.job.restock.Seconds()),
+			fmt.Sprintf("%.2f", r.job.price),
 			fmt.Sprint(r.job.run),
 			fmt.Sprint(m.TotalStudents),
 			fmt.Sprintf("%.1f", r.elapsed.Minutes()),

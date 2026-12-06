@@ -116,6 +116,7 @@ func DrawStats(screen *ebiten.Image, snapshot engine.Snapshot) {
 		fmt.Sprintf("Abandonment rate: %.1f%%", metrics.AbandonmentRate*100),
 		"",
 		"THROUGHPUT",
+		fmt.Sprintf("Tarif           : %.1f EUR", snapshot.Settings.MealPrice),
 		fmt.Sprintf("Payments done   : %d", metrics.MealsServed),
 		fmt.Sprintf("Meals / minute  : %.2f", metrics.MealsPerMinute),
 		fmt.Sprintf("Avg service wait: %.2f s",

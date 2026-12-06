@@ -413,16 +413,18 @@ func New(settings Settings) *Environment {
 		}
 	}
 
-	world.SeatQueue, _ = model.NewQueue(max(1, settings.StudentCount))
+	effectiveStudents := settings.EffectiveStudentCount()
+
+	world.SeatQueue, _ = model.NewQueue(max(1, effectiveStudents))
 
 	world.InitCounters()
 
-	world.Queue, _ = model.NewQueue(settings.StudentCount)
+	world.Queue, _ = model.NewQueue(effectiveStudents)
 	world.initStations()
 
-	world.StudentStates = make([]agents.StudentState, 0, settings.StudentCount)
+	world.StudentStates = make([]agents.StudentState, 0, effectiveStudents)
 
-	world.StudentsByID = make(map[int]*agents.StudentState, settings.StudentCount)
+	world.StudentsByID = make(map[int]*agents.StudentState, effectiveStudents)
 	world.Groups = make(map[int]*agents.QueueGroup)
 
 	return world

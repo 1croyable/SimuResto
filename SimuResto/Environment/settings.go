@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	randomness "simuresto/SimuResto/Agents/Randomness"
 )
 
 const (
@@ -20,6 +22,7 @@ type Settings struct {
 
 	// Students
 	StudentCount int           `group:"Students"`
+	MealPrice    float64       `group:"Students"` // 1 or 3.3 EUR
 	BasePatience time.Duration `group:"Students"`
 
 	// Movement and queues
@@ -74,6 +77,7 @@ func DefaultSettings() Settings {
 		StartTime: 11*time.Hour + 10*time.Minute,
 
 		StudentCount: 1000,
+		MealPrice:    randomness.ReferenceMealPrice,
 		BasePatience: 10 * time.Minute,
 
 		QueueSpacing: 16,
@@ -181,6 +185,9 @@ func collectFields(fields []SettingField, value reflect.Value, prefix, group str
 		case value.Kind() == reflect.Float64:
 			entry.Value = strconv.FormatFloat(value.Float(), 'f', -1, 64)
 			entry.Hint = "decimal"
+			if key == "MealPrice" {
+				entry.Hint = "1 or 3.3 EUR"
+			}
 		case value.Kind() == reflect.Bool:
 			entry.Value = "0"
 
@@ -324,6 +331,10 @@ func (s Settings) Validate() error {
 	if s.StudentCount <= 0 {
 		return fmt.Errorf("Student Count must be positive")
 	}
+	if math.Abs(s.MealPrice-randomness.ReducedMealPrice) > 1e-9 &&
+		math.Abs(s.MealPrice-randomness.ReferenceMealPrice) > 1e-9 {
+		return fmt.Errorf("Meal Price must be 1 or 3.3")
+	}
 	if err := positive("Base Patience", s.BasePatience); err != nil {
 		return err
 	}
@@ -388,6 +399,10 @@ func (s Settings) Validate() error {
 		return fmt.Errorf("Lunch and Dinner arrival windows must not overlap")
 	}
 	return nil
+}
+
+func (s Settings) EffectiveStudentCount() int {
+	return randomness.AdjustedStudentCount(s.StudentCount, s.MealPrice)
 }
 
 func (h MealPeriod) validate(name string) error {

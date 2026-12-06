@@ -408,10 +408,14 @@ func (target *counterInspectTarget) infoLines(snapshot engine.Snapshot) []infoLi
 				status = fmt.Sprintf("Serving #%d (%.1fs)", cashier.StudentID, cashier.ServiceTimeLeft.Seconds())
 			}
 		}
-		return append([]infoLine{{"Status", status, accentBlue}}, append(
-			counterSummaryLines(snapshot, agents.TargetCashier, "Cashier", stats.CashierCounter),
-			infoLine{"Cashier util", fmt.Sprintf("%.1f%%", metrics.StaffUtilization[agents.Cashier]), nil},
-		)...)
+		return []infoLine{
+			{"Status", status, accentBlue},
+			{"Tarif", fmt.Sprintf("%.2f EUR", snapshot.Settings.MealPrice), nil},
+			{"Paid (all)", fmt.Sprintf("%d students", stats.CashierCounter.StudentsServed), nil},
+			{"Queue / Peak", fmt.Sprintf("%d / %d", zoneCount(snapshot.Zones, agents.TargetCashier), snapshot.PeakOccupancy[agents.TargetCashier]), nil},
+			{"Avg / Max wait", fmt.Sprintf("%.1fs / %.1fs", metrics.AverageWaitByCounter["Cashier"].Seconds(), metrics.MaxWaitByCounter["Cashier"].Seconds()), nil},
+			{"Cashier util", fmt.Sprintf("%.1f%%", metrics.StaffUtilization[agents.Cashier]), nil},
+		}
 
 	case counterStation:
 		if target.stationIndex < 0 || target.stationIndex >= len(snapshot.Stations) {
