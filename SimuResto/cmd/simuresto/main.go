@@ -26,6 +26,7 @@ type Game struct {
 	pausedSpeed   float64
 	audio         *client.GameAudio
 	quitRequested bool
+	inspector     client.Inspector
 
 	windowWidth int
 }
@@ -123,6 +124,10 @@ func (g *Game) Update() error {
 		return nil
 	}
 
+	if clicked && g.Simulation != nil {
+		g.inspector.HandleClick(x, y, g.Simulation.Snapshot())
+	}
+
 	// Advance simulated time
 	speed := g.Simulation.World.SimulationSpeed
 
@@ -166,6 +171,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		client.DrawGizmos(screen, snapshot)
 	}
 
+	g.inspector.Draw(screen, snapshot)
+
 	// F3 statistics
 	if g.showStats {
 		client.DrawStats(screen, snapshot)
@@ -201,6 +208,7 @@ func (g *Game) startSimulation() {
 }
 
 func (g *Game) closeSimulation() {
+	g.inspector.Clear()
 	if g.Simulation != nil {
 		g.Simulation.Close()
 		g.Simulation = nil
