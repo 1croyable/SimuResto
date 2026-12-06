@@ -451,13 +451,11 @@ func drawTrayReturn(img *ebiten.Image, region environment.Region) {
 }
 
 func drawStation(img *ebiten.Image, station engine.StationLayout) {
-	region := station.Region
-	fill := sauceStationColor
+	sprite := sprites().sauceStation
 	if station.Kind == agents.Water {
-		fill = waterStationColor
+		sprite = sprites().waterStation
 	}
-	vector.FillRect(img, region.X, region.Y, region.Width, region.Height, fill, false)
-	vector.StrokeRect(img, region.X, region.Y, region.Width, region.Height, 1, steelDark, false)
+	drawSprite(img, sprite, station.Region.X, station.Region.Y)
 }
 
 func drawDiningFurniture(img *ebiten.Image, layout engine.LayoutSnapshot) {
