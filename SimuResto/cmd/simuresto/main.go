@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"image/color"
 	"log"
 	"time"
@@ -234,6 +235,11 @@ func fittedWindowSize() (int, int) {
 }
 
 func main() {
+	flag.Parse()
+	if *batchMode {
+		runBatchFromFlags()
+		return
+	}
 	settings := environment.DefaultSettings()
 
 	gameAudio, err := client.NewGameAudio()
