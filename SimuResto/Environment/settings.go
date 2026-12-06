@@ -10,60 +10,62 @@ import (
 	"unicode"
 )
 
-// Default configuration values and simulation constants.
-const (
-	DefaultCashiers = 2
-	MaxCashiers     = 2
-	SaucePickupTime = 6 * time.Second
-)
+const SaucePickupTime = 6 * time.Second
 
 type Settings struct {
-	StartTime time.Duration // Simulation start time.
+	StartTime time.Duration `group:"Time"`
 
 	// Students
-	StudentCount int
-	BasePatience time.Duration
+	StudentCount int           `group:"Students"`
+	BasePatience time.Duration `group:"Students"`
 
 	// Movement and queues
-	QueueSpacing float64
-	WalkingSpeed float64 // Map units per simulated second.
+	QueueSpacing float64 `group:"Movement"`
+	WalkingSpeed float64 `group:"Movement"` // Map units / simulated second
 
 	// Simulation timing and rendering
-	FramesPerSecond int
-	TicksPerSecond  int
+	FramesPerSecond int `group:"Display"`
+	TicksPerSecond  int `group:"Display"`
 
 	// Staff and service
-	Cashiers        int
-	ServiceTime     time.Duration
-	RestockDuration time.Duration
+	ServiceTime     time.Duration `group:"Time"`
+	RestockDuration time.Duration `group:"Time"`
 
-	PaymentTime time.Duration
+	PaymentTime time.Duration `group:"Time"`
 
-	ChoiceTemperature float64 // food selection
+	ChoiceTemperature float64 `group:"Students"` // food selection
 
 	// Dining and sauce station
-	MinDiningTime time.Duration
-	MaxDiningTime time.Duration
-	SaucePortions int
-	SauceCapacity int // length of queue of sauce
+	MinDiningTime time.Duration `group:"Time"`
+	MaxDiningTime time.Duration `group:"Time"`
+	SaucePortions int           `group:"Counters"`
+	SauceCapacity int           `group:"Counters"` // length of queue of sauce
 
-	Lunch       ArrivalPeriod
-	Dinner      ArrivalPeriod
-	DinnerShare float64 // Fraction of StudentCount assigned to dinner.
+	Lunch  MealPeriod `group:"Lunch"`
+	Dinner MealPeriod `group:"Dinner"`
+
+	LunchArrivals  ArrivalPeriod `group:"Lunch"`
+	DinnerArrivals ArrivalPeriod `group:"Dinner"`
+	DinnerShare    float64       `group:"Dinner"`
+}
+
+type MealPeriod struct {
+	Open          time.Duration
+	Close         time.Duration
+	Fruit         bool
+	SecondCashier bool
 }
 
 type ArrivalPeriod struct {
-	Open, Close, Peak     time.Duration
-	EarlyLead             time.Duration
+	Start, End            time.Duration
+	Peak                  time.Duration
 	SigmaLeft, SigmaRight time.Duration
-	EarlyRatio            float64
 	UniformRatio          float64
-	StopBeforeClose       time.Duration
 }
 
 func DefaultSettings() Settings {
 	return Settings{
-		StartTime: 11 * time.Hour,
+		StartTime: 11*time.Hour + 10*time.Minute,
 
 		StudentCount: 1000,
 		BasePatience: 10 * time.Minute,
@@ -74,7 +76,6 @@ func DefaultSettings() Settings {
 		FramesPerSecond: 60,
 		TicksPerSecond:  60,
 
-		Cashiers:        DefaultCashiers,
 		ServiceTime:     2 * time.Second,
 		RestockDuration: 10 * time.Second,
 
@@ -86,28 +87,28 @@ func DefaultSettings() Settings {
 		SaucePortions:     100,
 		SauceCapacity:     8,
 
-		Lunch: ArrivalPeriod{
-			Open:            11*time.Hour + 30*time.Minute, // 11:30
-			Close:           13*time.Hour + 45*time.Minute, // 13:45
-			Peak:            12*time.Hour + 10*time.Minute, // 12:10
-			EarlyLead:       15 * time.Minute,
-			SigmaLeft:       20 * time.Minute,
-			SigmaRight:      35 * time.Minute,
-			EarlyRatio:      0.02,
-			UniformRatio:    0.20,
-			StopBeforeClose: 10 * time.Minute,
+		Lunch: MealPeriod{
+			Open: 11*time.Hour + 30*time.Minute, Close: 13*time.Hour + 45*time.Minute,
+			Fruit: true, SecondCashier: true,
+		},
+		Dinner: MealPeriod{Open: 18*time.Hour + 15*time.Minute, Close: 20*time.Hour + 30*time.Minute},
+
+		LunchArrivals: ArrivalPeriod{
+			Start:        11*time.Hour + 10*time.Minute, // 11:10
+			End:          13*time.Hour + 35*time.Minute, // 13:35
+			Peak:         11*time.Hour + 25*time.Minute, // 11:25
+			SigmaLeft:    20 * time.Minute,
+			SigmaRight:   35 * time.Minute,
+			UniformRatio: 0.20,
 		},
 
-		Dinner: ArrivalPeriod{
-			Open:            18*time.Hour + 15*time.Minute, // 18:15
-			Close:           20*time.Hour + 30*time.Minute, // 20:30
-			Peak:            18*time.Hour + 30*time.Minute, // 18:30
-			EarlyLead:       10 * time.Minute,
-			SigmaLeft:       20 * time.Minute,
-			SigmaRight:      30 * time.Minute,
-			EarlyRatio:      0.02,
-			UniformRatio:    0.20,
-			StopBeforeClose: 10 * time.Minute,
+		DinnerArrivals: ArrivalPeriod{
+			Start:        18*time.Hour + 5*time.Minute,  // 18:05
+			End:          20*time.Hour + 20*time.Minute, // 20:20
+			Peak:         18*time.Hour + 30*time.Minute, // 18:30
+			SigmaLeft:    20 * time.Minute,
+			SigmaRight:   30 * time.Minute,
+			UniformRatio: 0.20,
 		},
 
 		DinnerShare: 0.35,
@@ -117,6 +118,7 @@ func DefaultSettings() Settings {
 // used for UI
 type SettingField struct {
 	Key   string
+	Group string
 	Label string
 	Value string
 	Hint  string
@@ -125,55 +127,65 @@ type SettingField struct {
 var durationType = reflect.TypeOf(time.Duration(0))
 
 func (s Settings) Fields() []SettingField {
-	fields := make([]SettingField, 0, 40)
-	var walk func(reflect.Value, string)
-	walk = func(v reflect.Value, prefix string) {
-		typ := v.Type()
-		for i := 0; i < v.NumField(); i++ {
-			spec := typ.Field(i)
+	return collectFields(make([]SettingField, 0, 40), reflect.ValueOf(s), "", "")
+}
 
-			if !spec.IsExported() {
-				continue
-			}
+// collectFields adds every editable field
+func collectFields(fields []SettingField, value reflect.Value, prefix, group string) []SettingField {
+	typ := value.Type()
+	for i := 0; i < value.NumField(); i++ {
+		spec := typ.Field(i)
 
-			value := v.Field(i)
-			key := spec.Name
-
-			if prefix != "" {
-				key = prefix + "." + key
-			}
-
-			if value.Kind() == reflect.Struct {
-				walk(value, key)
-				continue
-			}
-			entry := SettingField{Key: key, Label: prettySettingName(key)}
-
-			switch {
-			case value.Type() == durationType:
-				if clockSetting(key) {
-					d := time.Duration(value.Int())
-					entry.Value = fmt.Sprintf("%02d:%02d", int(d/time.Hour), int((d%time.Hour)/time.Minute))
-					entry.Hint = "HH:MM"
-				} else {
-					entry.Value = time.Duration(value.Int()).String()
-					entry.Hint = "duration: 10m / 2s"
-				}
-			case value.Kind() == reflect.Int, value.Kind() == reflect.Int64:
-				entry.Value = strconv.FormatInt(value.Int(), 10)
-				entry.Hint = "integer"
-			case value.Kind() == reflect.Float64:
-				entry.Value = strconv.FormatFloat(value.Float(), 'f', -1, 64)
-				entry.Hint = "decimal"
-			default:
-				continue
-			}
-
-			fields = append(fields, entry)
+		if !spec.IsExported() {
+			continue
 		}
-	}
 
-	walk(reflect.ValueOf(s), "")
+		value := value.Field(i)
+		key := spec.Name
+		if tag, tagged := spec.Tag.Lookup("group"); tagged {
+			group = tag
+		}
+
+		if prefix != "" {
+			key = prefix + "." + key
+		}
+
+		if value.Kind() == reflect.Struct {
+			fields = collectFields(fields, value, key, group)
+			continue
+		}
+		entry := SettingField{Key: key, Group: group, Label: prettySettingName(key)}
+
+		switch {
+		case value.Type() == durationType:
+			if clockSetting(key) {
+				d := time.Duration(value.Int())
+				entry.Value = fmt.Sprintf("%02d:%02d", int(d/time.Hour), int((d%time.Hour)/time.Minute))
+				entry.Hint = "HH:MM"
+			} else {
+				entry.Value = time.Duration(value.Int()).String()
+				entry.Hint = "duration: 10m / 2s"
+			}
+		case value.Kind() == reflect.Int, value.Kind() == reflect.Int64:
+			entry.Value = strconv.FormatInt(value.Int(), 10)
+			entry.Hint = "integer"
+		case value.Kind() == reflect.Float64:
+			entry.Value = strconv.FormatFloat(value.Float(), 'f', -1, 64)
+			entry.Hint = "decimal"
+		case value.Kind() == reflect.Bool:
+			entry.Value = "0"
+
+			if value.Bool() {
+				entry.Value = "1"
+			}
+
+			entry.Hint = "0 = off / 1 = on"
+		default:
+			continue
+		}
+
+		fields = append(fields, entry)
+	}
 	return fields
 }
 
@@ -220,6 +232,13 @@ func (s *Settings) SetField(key, input string) error {
 		if err == nil {
 			value.SetFloat(f)
 		}
+	case value.Kind() == reflect.Bool:
+		var enabled bool
+
+		enabled, err = strconv.ParseBool(input)
+		if err == nil {
+			value.SetBool(enabled)
+		}
 	default:
 		err = fmt.Errorf("unsupported setting type")
 	}
@@ -230,9 +249,14 @@ func (s *Settings) SetField(key, input string) error {
 }
 
 func clockSetting(key string) bool {
-	return key == "StartTime" || key == "Lunch.Open" ||
-		key == "Lunch.Close" || key == "Lunch.Peak" ||
-		key == "Dinner.Open" || key == "Dinner.Close" || key == "Dinner.Peak"
+	switch key {
+	case "StartTime",
+		"Lunch.Open", "Lunch.Close", "Dinner.Open", "Dinner.Close",
+		"LunchArrivals.Start", "LunchArrivals.End", "LunchArrivals.Peak",
+		"DinnerArrivals.Start", "DinnerArrivals.End", "DinnerArrivals.Peak":
+		return true
+	}
+	return false
 }
 
 func parseSettingClock(input string) (time.Duration, error) {
@@ -303,9 +327,6 @@ func (s Settings) Validate() error {
 	if s.FramesPerSecond <= 0 || s.TicksPerSecond <= 0 {
 		return fmt.Errorf("FPS and TPS must be positive")
 	}
-	if s.Cashiers < 1 || s.Cashiers > MaxCashiers {
-		return fmt.Errorf("Cashiers must be between 1 and %d", MaxCashiers)
-	}
 	for _, item := range []struct {
 		name     string
 		duration time.Duration
@@ -338,23 +359,35 @@ func (s Settings) Validate() error {
 	if err := s.Dinner.validate("Dinner"); err != nil {
 		return err
 	}
-	if s.Lunch.Close > s.Dinner.Open-s.Dinner.EarlyLead {
+	if s.Lunch.Close > s.Dinner.Open {
+		return fmt.Errorf("Lunch must close before Dinner opens")
+	}
+	if err := s.LunchArrivals.validate("Lunch Arrivals"); err != nil {
+		return err
+	}
+	if err := s.DinnerArrivals.validate("Dinner Arrivals"); err != nil {
+		return err
+	}
+	if s.LunchArrivals.End > s.DinnerArrivals.Start {
 		return fmt.Errorf("Lunch and Dinner arrival windows must not overlap")
 	}
 	return nil
 }
 
+func (h MealPeriod) validate(name string) error {
+	if h.Open < 0 || h.Close > 24*time.Hour || h.Open >= h.Close {
+		return fmt.Errorf("%s: Open must be before Close", name)
+	}
+	return nil
+}
+
 func (p ArrivalPeriod) validate(name string) error {
-	cutoff := p.Close - p.StopBeforeClose
-	if p.Open < 0 || p.Close > 24*time.Hour || p.Open >= p.Close ||
-		p.EarlyLead <= 0 || p.EarlyLead > p.Open ||
-		p.StopBeforeClose < 0 || cutoff <= p.Open ||
-		p.Peak <= p.Open || p.Peak >= cutoff ||
+	// in one day; arrival: Start <= Peak <= End; legal sigma and uniform distribution ratio
+	if p.Start < 0 || p.End > 24*time.Hour ||
+		p.Peak <= p.Start || p.Peak >= p.End ||
 		p.SigmaLeft <= 0 || p.SigmaRight <= 0 ||
-		math.IsNaN(p.EarlyRatio) || math.IsNaN(p.UniformRatio) ||
-		p.EarlyRatio < 0 || p.EarlyRatio > 1 ||
-		p.UniformRatio < 0 || p.UniformRatio > 1 {
-		return fmt.Errorf("%s: invalid arrival period parameters", name)
+		math.IsNaN(p.UniformRatio) || p.UniformRatio < 0 || p.UniformRatio > 1 {
+		return fmt.Errorf("%s: invalid parameters", name)
 	}
 	return nil
 }

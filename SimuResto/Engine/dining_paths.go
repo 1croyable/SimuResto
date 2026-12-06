@@ -25,10 +25,10 @@ func (layout *DiningLayout) link(a, b int) {
 
 // All paths are orthogonal. Leave enough clearance for the student circle.
 func (layout *DiningLayout) clear(a, b agents.Point) bool {
-	return layout.clearWithMargin(a, b, 8)
+	return layout.pathHasNotObstacle(a, b, 8)
 }
 
-func (layout *DiningLayout) clearWithMargin(a, b agents.Point, clearance float64) bool {
+func (layout *DiningLayout) pathHasNotObstacle(a, b agents.Point, clearance float64) bool {
 	for _, obstacle := range layout.obstacles {
 		if max(a.X, b.X) > float64(obstacle.X)-clearance &&
 			min(a.X, b.X) < float64(obstacle.X+obstacle.Width)+clearance &&
@@ -68,22 +68,28 @@ func (layout *DiningLayout) addAisles(grid map[agents.Point]int, xs, ys []float6
 	}
 }
 
-func (layout *DiningLayout) connectSeat(index int, direction agents.Point) {
+func (layout *DiningLayout) connectSeat(index int, direction agents.Vector) {
 	seat := &layout.Seats[index]
 	seat.Node = -1
 	best := math.Inf(1)
 	for node, point := range layout.nodes {
-		dx, dy := point.X-seat.Position.X, point.Y-seat.Position.Y
+		dx := point.X - seat.Position.X
+		dy := point.Y - seat.Position.Y
+
 		if dx*direction.X+dy*direction.Y <= 0 {
 			continue
 		}
+
 		access := agents.Point{X: point.X, Y: seat.Position.Y}
+
 		if direction.Y != 0 {
 			access = agents.Point{X: seat.Position.X, Y: point.Y}
 		}
+
 		distance := math.Abs(dx) + math.Abs(dy)
+
 		// The student's circle can touch the tabletop edge at the seat.
-		if distance < best && layout.clear(point, access) && layout.clearWithMargin(access, seat.Position, 6) {
+		if distance < best && layout.clear(point, access) && layout.pathHasNotObstacle(access, seat.Position, 6) {
 			seat.Node = node
 			seat.Access = access
 			best = distance

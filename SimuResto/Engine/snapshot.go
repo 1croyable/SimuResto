@@ -22,6 +22,8 @@ type StudentSnapshot struct {
 	SeatID                 int
 	CounterReleasedAt      time.Duration
 	Meal                   agents.Meal
+	LookAt                 agents.Point // Where a waiting group member faces, when Looking.
+	Looking                bool
 	IsLeaving              bool
 }
 
@@ -58,6 +60,14 @@ type LayoutSnapshot struct {
 	SeatPositions       []agents.Point
 	WasteRegion         environment.Region
 	WaterAndSauceRegion environment.Region
+	Doors               []environment.Region
+	CutleryRegion       environment.Region
+	StairsRegion        environment.Region
+	FridgeRegion        environment.Region
+	FruitRegion         environment.Region
+	Walls               []environment.Region
+	KitchenRegion       environment.Region
+	KitchenDoors        []environment.Region
 	Route               []agents.Point
 	Starter2Route       []agents.Point
 	MainRoute           []agents.Point
@@ -103,13 +113,14 @@ type Report struct {
 
 type Snapshot struct {
 	Report
-	Layout        LayoutSnapshot
-	Queue         QueueSnapshot
-	Zones         []ZoneSnapshot
-	Done          bool
-	Counters      [3][]environment.CounterStock
-	Restock       environment.RestockState
-	SaucePortions int
+	Layout         LayoutSnapshot
+	Queue          QueueSnapshot
+	Zones          []ZoneSnapshot
+	Done           bool
+	Counters       [environment.CounterCount][]environment.CounterStock
+	Restock        environment.RestockState
+	SaucePortions  int
+	FruitOnDisplay bool
 }
 
 func averageCounterWait(c environment.CounterStatistics) time.Duration {
@@ -144,6 +155,14 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 			Cashier1Region:      world.CashierRegion,
 			WasteRegion:         world.WasteRegion,
 			WaterAndSauceRegion: world.WaterAndSauceRegion,
+			Doors:               append([]environment.Region(nil), world.Doors...),
+			CutleryRegion:       world.CutleryRegion,
+			StairsRegion:        world.StairsRegion,
+			FridgeRegion:        world.FridgeRegion,
+			FruitRegion:         world.FruitRegion,
+			Walls:               world.Walls,
+			KitchenRegion:       world.KitchenRegion,
+			KitchenDoors:        append([]environment.Region(nil), world.KitchenDoors...),
 			Route:               append([]agents.Point(nil), world.Starter1Route...),
 			Starter2Route:       append([]agents.Point(nil), world.Starter2Route...),
 			MainRoute:           append([]agents.Point(nil), world.MainRoute...),
@@ -180,7 +199,7 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 	collected := make(map[string]int)
 	for _, student := range world.StudentStates {
 		item := StudentSnapshot{
-			Student: student.Student, Position: student.Position,
+			Student: student.Student, Position: e.getStudentRenderPosition(&student),
 			Status: student.Status, Target: student.Target,
 			NextWaypoint:           student.NextWaypoint,
 			PositionAlongRoute:     student.PositionAlongRoute,
@@ -194,15 +213,23 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 			Meal:                   agents.Meal{Starters: append([]agents.Dish(nil), student.Meal.Starters...)},
 			IsLeaving:              len(student.AbandonRoute) > 0,
 		}
+		if body := student.MemberBody; body != nil {
+			item.LookAt = body.LookAt
+			item.Looking = body.Looking
+		}
+
 		if student.Meal.Main != nil {
 			main := *student.Meal.Main
 			item.Meal.Main = &main
 			collected[main.ID]++
 		}
+
 		for _, dish := range student.Meal.Starters {
 			collected[dish.ID]++
 		}
+
 		s.Students = append(s.Students, item)
+
 		switch student.Status {
 		case agents.Scheduled:
 			s.Metrics.Scheduled++
@@ -217,9 +244,11 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 			s.Metrics.Admitted++
 		}
 	}
+
 	for _, dish := range world.Menu {
 		s.Stock = append(s.Stock, StockSnapshot{Dish: dish, Collected: collected[dish.ID]})
 	}
+
 	zoneIndex := make(map[agents.StudentTarget]int)
 	for _, id := range s.Queue.StudentIDs {
 		student, exists := world.StudentsByID[id]
@@ -235,22 +264,30 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 		}
 		s.Zones[i].StudentIDs = append(s.Zones[i].StudentIDs, id)
 	}
+
 	for k, v := range previous.PeakOccupancy {
 		s.PeakOccupancy[k] = v
 	}
+
 	for _, z := range s.Zones {
 		if len(z.StudentIDs) > s.PeakOccupancy[z.Target] {
 			s.PeakOccupancy[z.Target] = len(z.StudentIDs)
 		}
 	}
 
-	counterNames := []string{"Starter 1", "Starter 2", "Main", "Cashier"}
-	counters := []environment.CounterStatistics{
-		world.Statistics.StarterCounters[0], world.Statistics.StarterCounters[1],
-		world.Statistics.MainCounter, world.Statistics.CashierCounter,
+	counterNames := []string{"Starter 1", "Starter 2", "Fruit", "Main", "Cashier"}
+
+	counters := [...]environment.CounterStatistics{
+		world.Statistics.StarterCounters[0],
+		world.Statistics.StarterCounters[1],
+		world.Statistics.StarterCounters[2],
+		world.Statistics.MainCounter,
+		world.Statistics.CashierCounter,
 	}
+
 	var totalWait time.Duration
 	served := 0
+
 	for i, c := range counters {
 		s.Metrics.AverageWaitByCounter[counterNames[i]] = averageCounterWait(c)
 		s.Metrics.MaxWaitByCounter[counterNames[i]] = c.MaxWaitTime
@@ -295,7 +332,7 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 		cashier := &world.Cashiers[i]
 
 		// Hide inactive cashiers unless they are finishing a service.
-		if i >= world.Settings.Cashiers && cashier.StudentID == 0 {
+		if i >= world.ActiveCashiers() && cashier.StudentID == 0 && !isThisCashierReserved(world, i) {
 			continue
 		}
 
@@ -310,6 +347,7 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 	s.Counters = world.Counters
 	s.Restock = world.Restock
 	s.SaucePortions = world.Sauce.Portions
+	s.FruitOnDisplay = world.GetCurrentPeriod().Fruit && world.HasStock(environment.FruitDishID, 1)
 
 	for i := range s.Counters {
 		s.Counters[i] = append(
@@ -340,6 +378,8 @@ func cloneSnapshot(source Snapshot) Snapshot {
 		s.Zones[i].StudentIDs = append([]int(nil), source.Zones[i].StudentIDs...)
 	}
 	s.Layout.Roads = append([]environment.Region(nil), source.Layout.Roads...)
+	s.Layout.Doors = append([]environment.Region(nil), source.Layout.Doors...)
+	s.Layout.KitchenDoors = append([]environment.Region(nil), source.Layout.KitchenDoors...)
 	s.Layout.Route = append([]agents.Point(nil), source.Layout.Route...)
 	s.Layout.Starter2Route = append([]agents.Point(nil), source.Layout.Starter2Route...)
 	s.Layout.MainRoute = append([]agents.Point(nil), source.Layout.MainRoute...)

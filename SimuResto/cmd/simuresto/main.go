@@ -5,14 +5,12 @@ import (
 	"log"
 	"time"
 
-	agents "simuresto/SimuResto/Agents"
 	client "simuresto/SimuResto/Client"
 	engine "simuresto/SimuResto/Engine"
 	environment "simuresto/SimuResto/Environment"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 type Game struct {
@@ -21,44 +19,72 @@ type Game struct {
 	Mode          client.ScreenMode
 	tickRemainder int64
 	showStats     bool
+	showGizmos    bool
 	frameLimiter  client.FrameLimiter
 	SettingsPage  *client.SettingsPage
 	pausedSpeed   float64
+	audio         *client.GameAudio
+	quitRequested bool
+
+	windowWidth int
 }
 
 func (g *Game) Update() error {
+	if g.quitRequested {
+		if !g.audio.ButtonClickPlaying() {
+			return ebiten.Termination
+		}
+		return nil
+	}
+
+	g.audio.UpdateCafeteria(g.Simulation)
+
+	g.keepWindowShape()
+
 	// process mouse button
 	clicked := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
 	x, y := ebiten.CursorPosition()
 
-	// Toggle statistics overlay
-	if (g.Mode == client.Running || g.Mode == client.Paused) && inpututil.IsKeyJustPressed(ebiten.KeyF3) {
-		g.showStats = !g.showStats
+	// Toggle the gizmos and the statistics overlay
+	if g.Mode == client.Running || g.Mode == client.Paused {
+		if inpututil.IsKeyJustPressed(ebiten.KeyF2) {
+			g.showGizmos = !g.showGizmos
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
+			g.showStats = !g.showStats
+		}
 	}
 
 	switch g.Mode {
 	case client.Home:
 		if clicked {
-			if client.MenuButtonHit(x, y, client.Button1Y) {
+			if client.HomeStartHit(x, y) {
+				g.audio.PlayButtonClick()
+
 				g.SettingsPage = client.NewSettingsPage(&g.Settings)
 				g.Mode = client.Configuring
-			} else if client.MenuButtonHit(x, y, client.Button2Y) {
-				return ebiten.Termination
+			} else if client.HomeQuitHit(x, y) {
+				g.audio.PlayButtonClick()
+
+				g.quitRequested = true
 			}
 		}
 		return nil
 
 	case client.Configuring:
-		saved, canceled := g.SettingsPage.Update()
+		saved, canceled := g.SettingsPage.Update(g.audio.PlayButtonClick)
+
 		if canceled {
 			g.SettingsPage = nil
 			g.Mode = client.Home
 			return nil
 		}
+
 		if saved {
 			g.SettingsPage = nil
 			g.startSimulation()
 		}
+
 		return nil
 
 	case client.Paused:
@@ -69,14 +95,19 @@ func (g *Game) Update() error {
 		if clicked {
 			switch {
 			case client.PauseDecreaseHit(x, y):
+				g.audio.PlayButtonClick()
 				g.pausedSpeed = client.AdjustPauseSpeed(g.pausedSpeed, -1)
 			case client.PauseIncreaseHit(x, y):
+				g.audio.PlayButtonClick()
 				g.pausedSpeed = client.AdjustPauseSpeed(g.pausedSpeed, +1)
-			case client.MenuButtonHit(x, y, client.Button1Y+65):
+			case client.PauseResumeHit(x, y):
+				g.audio.PlayButtonClick()
 				g.resumeSimulation()
-			case client.MenuButtonHit(x, y, client.Button2Y+65):
+			case client.PauseRestartHit(x, y):
+				g.audio.PlayButtonClick()
 				g.startSimulation()
-			case client.MenuButtonHit(x, y, client.Button3Y+65):
+			case client.PauseMainMenuHit(x, y):
+				g.audio.PlayButtonClick()
 				g.closeSimulation()
 				g.Mode = client.Home
 			}
@@ -112,12 +143,12 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	screen.Fill(color.White)
 
 	if g.Mode == client.Home {
-		client.DrawMenu(screen, client.Home)
+		client.DrawHomeScreen(screen)
 		return
 	}
 
 	if g.Mode == client.Configuring {
-		client.DrawMenu(screen, client.Home)
+		client.DrawHomeScreen(screen)
 		g.SettingsPage.Draw(screen)
 		return
 	}
@@ -126,48 +157,19 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	snapshot := g.Simulation.Snapshot()
 	client.DrawFloorplan(screen, snapshot)
 
-	// Students
-	for _, student := range snapshot.Students {
-		var fill color.RGBA
-		switch student.Status {
-		case agents.Finished, agents.Scheduled:
-			continue
+	client.DrawStudents(screen, snapshot)
 
-		case agents.Abandoned:
-			fill = color.RGBA{R: 140, G: 140, B: 140, A: 255}
-
-			if !student.IsLeaving {
-				continue
-			}
-
-		case agents.Serving, agents.Paying:
-			fill = color.RGBA{R: 225, G: 140, B: 45, A: 255}
-
-		default:
-			fill = student.Student.Companion.Color
-			if fill.A == 0 {
-				fill = color.RGBA{R: 65, G: 140, B: 220, A: 255}
-			}
-		}
-
-		x, y := float32(student.Position.X), float32(student.Position.Y)
-		vector.FillCircle(screen, x, y, 6, fill, true)
-
-		// Show a green indicator when carrying a main course.
-		isWalkingToExit := student.Status == agents.Walking &&
-			student.Target == agents.TargetExit
-
-		if student.Meal.Main != nil && !isWalkingToExit {
-			vector.FillCircle(screen, x+8, y, 3, color.RGBA{R: 90, G: 190, B: 90, A: 255}, true)
-		}
+	// F2 gizmos
+	if g.showGizmos {
+		client.DrawGizmos(screen, snapshot)
 	}
 
-	// F3 statistics overlay
+	// F3 statistics
 	if g.showStats {
 		client.DrawStats(screen, snapshot)
 	}
 
-	// Pause menu overlay
+	// Pause menu
 	if g.Mode == client.Paused {
 		client.DrawPauseMenu(screen, g.pausedSpeed)
 	}
@@ -204,19 +206,57 @@ func (g *Game) closeSimulation() {
 	g.tickRemainder = 0
 }
 
+func (g *Game) keepWindowShape() {
+	if ebiten.IsFullscreen() || ebiten.IsWindowMaximized() {
+		return
+	}
+
+	width, height := ebiten.WindowSize()
+
+	if width == g.windowWidth {
+		width = height * environment.Width / environment.Height
+	} else {
+		height = width * environment.Height / environment.Width
+	}
+
+	g.windowWidth = width
+	if w, h := ebiten.WindowSize(); w != width || h != height {
+		ebiten.SetWindowSize(width, height)
+	}
+}
+
+func fittedWindowSize() (int, int) {
+	screenWidth, screenHeight := ebiten.Monitor().Size()
+
+	scale := min(1, 0.95*float64(screenWidth)/environment.Width, 0.85*float64(screenHeight)/environment.Height)
+
+	return int(environment.Width * scale), int(environment.Height * scale)
+}
+
 func main() {
 	settings := environment.DefaultSettings()
+
+	gameAudio, err := client.NewGameAudio()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	game := &Game{
 		Settings: settings,
 		Mode:     client.Home,
+		audio:    gameAudio,
 	}
-	ebiten.SetWindowSize(environment.Width, environment.Height)
+
+	ebiten.SetWindowSize(fittedWindowSize())
 	ebiten.SetWindowTitle("SimuResto")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetTPS(settings.TicksPerSecond)
 	ebiten.SetVsyncEnabled(false)
 
-	err := ebiten.RunGame(game)
+	err = ebiten.RunGame(game)
+
+	gameAudio.Stop()
+
 	game.closeSimulation()
 	if err != nil {
 		log.Fatal(err)
