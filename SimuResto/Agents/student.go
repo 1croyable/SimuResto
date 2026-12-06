@@ -145,7 +145,7 @@ func (studentStatus *StudentState) PlanStarters(menu []Dish, temperature float64
 		var scores []float64
 
 		for i, dish := range menu {
-			if dish.Course != Starter {
+			if dish.Course != Starter || (studentStatus.Student.Vegetarian && !dish.Vegetarian) {
 				continue
 			}
 
