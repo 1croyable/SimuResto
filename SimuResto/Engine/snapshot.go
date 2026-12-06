@@ -435,7 +435,6 @@ func (g *Game) Snapshot() Snapshot {
 	return cloneSnapshot(g.snapshot)
 }
 
-// StationStatus is the changing part of a station.
 type StationStatus struct {
 	Portions     int // Only meaningful for limited stations.
 	QueueLen     int
@@ -443,7 +442,6 @@ type StationStatus struct {
 	AverageVisit time.Duration // From joining the queue to being served.
 }
 
-// StationLayout is the fixed part of a station, used to draw it.
 type StationLayout struct {
 	Kind    agents.StationKind
 	Region  environment.Region

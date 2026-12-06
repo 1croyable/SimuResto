@@ -2,7 +2,6 @@ package agents
 
 import "math"
 
-// StationView is what a student sees of a water or sauce station when choosing where to go.
 type StationView struct {
 	Kind     StationKind
 	Head     Point // Where the first student of the queue stands.
@@ -10,7 +9,6 @@ type StationView struct {
 	Open     bool // False when the station is out of stock or its queue is full.
 }
 
-// NewErrands lists what the student wants to fetch after paying.
 func (data StudentData) NewErrands() []StationKind {
 	var errands []StationKind
 	if data.WantsWater {
@@ -22,9 +20,6 @@ func (data StudentData) NewErrands() []StationKind {
 	return errands
 }
 
-// chooseStation returns the index of the station to visit next, or -1 to visit none now.
-// The student only considers open stations for something still on their errand list,
-// skips queues longer than maxQueue, prefers the shortest queue, and then the closest station.
 func (studentStatus *StudentState) chooseStation(stations []StationView, maxQueue int) int {
 	best := -1
 	bestDistance := math.Inf(1)
@@ -51,7 +46,6 @@ func (studentStatus *StudentState) HasErrand(kind StationKind) bool {
 	return false
 }
 
-// FinishErrand removes the kind from the errand list once the student has been served.
 func (studentStatus *StudentState) FinishErrand(kind StationKind) {
 	for i, errand := range studentStatus.Errands {
 		if errand == kind {

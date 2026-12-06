@@ -38,7 +38,6 @@ type DiningLayout struct {
 	CheckoutNodes [2]int
 	TrayReturn    int
 
-	// Indexed like Environment.Stations: where a student joins the station's queue, and where they leave it.
 	StationEntrances []int
 	StationExits     []int
 
@@ -180,7 +179,6 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 		ys = append(ys, float64(rowY(i)-rowStride/2))
 	}
 
-	// An aisle runs through the head of each station's queue, and another one tile above to leave.
 	leftYs := append(slices.Clone(ys), bottom)
 	for i := range world.Stations {
 		head := world.Stations[i].Head()
@@ -252,7 +250,6 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 		grid[agents.Point{X: aisleX, Y: top}],
 	)
 
-	// The cook enters the dining aisles at the end of their hand-written route.
 	layout.CookEntrance = layout.alignedNode(world.CookToDiningRoute[len(world.CookToDiningRoute)-1], agents.Vector{})
 
 	return layout

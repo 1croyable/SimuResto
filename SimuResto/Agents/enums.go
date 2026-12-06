@@ -61,7 +61,6 @@ const (
 	TargetQueueSlot     StudentTarget = "walking into queue slot"
 )
 
-// StationKind is the kind of self-service station in the dining room.
 type StationKind string
 
 const (

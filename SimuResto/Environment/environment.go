@@ -91,8 +91,6 @@ type Environment struct {
 	Checkout1Route []agents.Point
 	ExitRoute      []agents.Point
 
-	// From the cook's place to a dining aisle: through the kitchen door, behind the counters,
-	// then up the passage right of the lower cash desk. The engine continues through the dining aisles.
 	CookToDiningRoute []agents.Point
 	CookHome          agents.Point // The cook's place, behind the main course.
 	BackCorridorY     float64      // Walkway behind the counters, in front of the kitchen doors.
@@ -108,7 +106,6 @@ type Environment struct {
 	Counters [CounterCount][]CounterStock
 	Restock  RestockState
 
-	// Water fountains and sauce, in the dining room.
 	Stations []Station
 
 	Queue *model.Queue
@@ -222,11 +219,8 @@ func New(settings Settings) *Environment {
 		},
 		WasteRegion: Region{MapX + 51*Tile, laneBottom, 17 * Tile, lowerZoneDepth},
 
-		// To move a station or add one, only edit this list.
 		Stations: []Station{
-			// Fountain on the aisle left of the sauce; its queue goes up the aisle.
 			{Kind: agents.Water, Region: Region{MapX + 14*Tile, laneTop - 4*Tile, 2 * Tile, 2 * Tile}, QueueDir: agents.Vector{Y: -1}},
-			// Sauce; its queue goes right along the wall.
 			{Kind: agents.Sauce, Region: Region{MapX + 17*Tile, laneTop - 4*Tile, 3 * Tile, 2 * Tile}, QueueDir: agents.Vector{X: 1}},
 		},
 

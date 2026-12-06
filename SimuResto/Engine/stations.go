@@ -8,14 +8,6 @@ import (
 	environment "simuresto/SimuResto/Environment"
 )
 
-// Water fountains and sauce: students queue in front of a station and serve themselves one at a time.
-// After paying, a student has a list of errands (water, sauce). The student agent picks the next
-// station; the engine walks them there, serves them, and then sends them to the next errand or their seat.
-
-// tryNextErrand asks the student which station to visit next and sends them to its queue.
-// from is the dining node where the student's route starts, after walking through approach.
-// While dining, the student only joins short queues (retry = true).
-// It returns false when the student goes to no station now.
 func (e *engine) tryNextErrand(world *environment.Environment, student *agents.StudentState, from int, approach []agents.Point, retry bool) bool {
 	if len(student.Errands) == 0 {
 		return false
@@ -47,8 +39,6 @@ func (e *engine) tryNextErrand(world *environment.Environment, student *agents.S
 	return e.joinStationQueue(world, student, decision.StationIndex, from, approach)
 }
 
-// joinStationQueue sends the student to the end of the station's queue.
-// It returns false if the station is out of stock or its queue is full.
 func (e *engine) joinStationQueue(world *environment.Environment, student *agents.StudentState, stationIndex, from int, approach []agents.Point) bool {
 	station := &world.Stations[stationIndex]
 	index := station.Queue.Len()
@@ -67,8 +57,6 @@ func (e *engine) joinStationQueue(world *environment.Environment, student *agent
 	return true
 }
 
-// advanceStationPickup moves the student along the queue.
-// The first student starts pickup after reaching the station and uses one portion on completion.
 func (e *engine) advanceStationPickup(world *environment.Environment, student *agents.StudentState, dt time.Duration) time.Duration {
 	station := &world.Stations[student.StationIndex]
 	index := slices.Index(station.Queue.IDs(), student.Student.ID)
@@ -116,21 +104,18 @@ func (e *engine) advanceStationPickup(world *environment.Environment, student *a
 	return dt - used
 }
 
-// leaveStationQueue sends the student to their next errand, their seat, or to find one.
 func (e *engine) leaveStationQueue(world *environment.Environment, student *agents.StudentState) {
 	stationIndex := student.StationIndex
 	last := len(student.DiningRoute) - 1
 	var approach []agents.Point
 	var from int
 	if student.NextWaypoint < last {
-		// The station ran out while the student was still approaching the queue.
 		from = e.dining.StationEntrances[stationIndex]
 		approach = student.DiningRoute[student.NextWaypoint:last]
 	} else {
 		from = e.dining.StationExits[stationIndex]
 		exit := e.dining.Point(from)
 		head := world.Stations[stationIndex].Head()
-		// Step up from the station, then walk along the aisle to the exit node.
 		approach = []agents.Point{{X: student.Position.X, Y: head.Y - tile}, exit}
 	}
 	student.RemainingPickup = 0
@@ -148,13 +133,11 @@ func (e *engine) leaveStationQueue(world *environment.Environment, student *agen
 	e.routeToSeat(student, e.dining.Search(from))
 }
 
-// seatApproach is where a seated student starts walking from in the dining graph.
 func (e *engine) seatApproach(student *agents.StudentState) (int, []agents.Point) {
 	seat := e.dining.Seats[student.SeatID-1]
 	return seat.Node, []agents.Point{seat.Access, e.dining.Point(seat.Node)}
 }
 
-// recordOutOfStockTime adds the tick to the statistics while a limited station is empty.
 func recordOutOfStockTime(world *environment.Environment, dt time.Duration) {
 	for i := range world.Stations {
 		if !world.Stations[i].Available() {

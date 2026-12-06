@@ -58,9 +58,6 @@ func (studentStatus *StudentState) Walk(route []Point, walkingSpeed float64, dt 
 	return WalkRoute(&studentStatus.Position, &studentStatus.NextWaypoint, route, walkingSpeed, dt)
 }
 
-// WalkRoute moves position towards route[*nextWaypoint], then the following waypoints,
-// at walkingSpeed map units per second. It returns the unused time once the route is finished.
-// Students and staff both walk with it.
 func WalkRoute(position *Point, nextWaypoint *int, route []Point, walkingSpeed float64, dt time.Duration) time.Duration {
 	for *nextWaypoint < len(route) {
 		target := route[*nextWaypoint]

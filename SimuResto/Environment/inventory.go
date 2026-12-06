@@ -35,10 +35,6 @@ type RestockState struct {
 	Phase     RestockPhase
 }
 
-// RestockPhase tells where the cook is in a refill job.
-// For a dish batch: going to the kitchen door, preparing the batch (working), delivering it to the counter,
-// then going again for the next batch or returning.
-// For a station: going to the station, refilling it (working), then returning.
 type RestockPhase string
 
 const (
@@ -48,7 +44,6 @@ const (
 	RestockReturning  RestockPhase = "returning to the pans" // Back to the cook's place.
 )
 
-// CounterRegion is where the counter with this index stands.
 func (w *Environment) CounterRegion(counterIndex int) Region {
 	switch counterIndex {
 	case Starter1CounterIndex, Starter2CounterIndex:
@@ -129,8 +124,6 @@ func (w *Environment) HasStock(id string, needed int) bool {
 	return w.Stock(id) >= needed
 }
 
-// RefillOptions lists dishes that are completely sold out, then limited stations at or below
-// the restock threshold. Once a dish is selected, the cook keeps restocking it to MaxPortions.
 func (w *Environment) RefillOptions() []agents.RestockOption {
 	var options []agents.RestockOption
 

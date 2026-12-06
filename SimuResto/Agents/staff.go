@@ -11,7 +11,6 @@ type StaffData struct {
 	ServiceTime time.Duration // Time needed to serve one student.
 }
 
-// RestockOption is a refill job: a sold-out dish on a counter, or a station running low (the sauce).
 type RestockOption struct {
 	CounterIndex int
 	DishID       string

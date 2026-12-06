@@ -43,7 +43,6 @@ type Settings struct {
 	MaxDiningTime time.Duration `group:"Time"`
 	SaucePortions int           `group:"Counters"` // initial and maximum sauce stock
 
-	// Water and sauce stations
 	StationCapacity       int           `group:"Counters"` // longest queue at each water or sauce station
 	SauceRestockThreshold int           `group:"Counters"` // the cook refills the sauce at or below this stock
 	SauceRefillTime       time.Duration `group:"Time"`

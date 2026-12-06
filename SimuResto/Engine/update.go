@@ -595,7 +595,6 @@ func (engine *engine) advancePayment(
 
 	world.Queue.Remove(id)
 	engine.prepareDining(world, student)
-	// Fetch water and sauce first; whatever cannot be fetched now is retried while dining.
 	student.Errands = student.Student.NewErrands()
 	checkout := engine.dining.CheckoutNodes[cashierIndex]
 	if !engine.tryNextErrand(world, student, checkout, nil, false) {

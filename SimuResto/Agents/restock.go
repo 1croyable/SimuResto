@@ -8,8 +8,6 @@ func (staff *StaffState) decideRestock(obs RestockObservation, elapsed time.Dura
 		return decision // Finish serving the main course before taking a refill job.
 	}
 
-	// New job: choose it. The cook first walks to the kitchen or the station,
-	// so the job time only starts on a later decision, once there.
 	if !obs.Active {
 		if len(obs.Options) == 0 {
 			return decision
@@ -23,7 +21,6 @@ func (staff *StaffState) decideRestock(obs RestockObservation, elapsed time.Dura
 		return decision
 	}
 
-	// Job in progress: count the time spent on it.
 	decision.RestockJob = obs.Job
 	remaining := obs.RemainingTime
 	if remaining <= 0 {
@@ -40,7 +37,6 @@ func (staff *StaffState) decideRestock(obs RestockObservation, elapsed time.Dura
 	return decision
 }
 
-// chooseRestockJob refills sold-out dishes first (ordered by counter and menu), then the sauce.
 func chooseRestockJob(options []RestockOption) RestockOption {
 	for _, option := range options {
 		if !option.IsStation {

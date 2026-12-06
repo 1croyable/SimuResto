@@ -60,17 +60,14 @@ type StaffState struct {
 	ServiceTimeLeft time.Duration
 	ServiceDuration time.Duration
 
-	// Route followed while walking, e.g. the cook's trip to refill the sauce.
 	Route        []Point
 	NextWaypoint int
 }
 
-// Walk follows the route at walkingSpeed map units per second and returns the unused time.
 func (staff *StaffState) Walk(walkingSpeed float64, dt time.Duration) time.Duration {
 	return WalkRoute(&staff.Position, &staff.NextWaypoint, staff.Route, walkingSpeed, dt)
 }
 
-// Arrived reports whether the staff member has reached the end of their route.
 func (staff *StaffState) Arrived() bool {
 	return staff.NextWaypoint >= len(staff.Route)
 }

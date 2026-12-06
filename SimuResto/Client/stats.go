@@ -128,7 +128,6 @@ func DrawStats(screen *ebiten.Image, snapshot engine.Snapshot) {
 		),
 	}
 
-	// Left panel, continued: water and sauce stations.
 	leftLines = append(leftLines,
 		"",
 		"WATER & SAUCE (SERVED / QUEUE / AVG VISIT)",

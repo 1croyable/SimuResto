@@ -110,7 +110,6 @@ func drawStationPortions(screen *ebiten.Image, station environment.Region, porti
 	ebitenutil.DebugPrintAt(screen, text, int(station.X+station.Width/2)-3*len(text), int(station.Y+station.Height/2)-8)
 }
 
-// The cook faces the pans, or the way they walk while refilling the sauce.
 var cookMotion = struct {
 	last   agents.Point
 	facing faceDirection

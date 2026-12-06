@@ -7,11 +7,6 @@ import (
 	model "simuresto/SimuResto/Shared/Model"
 )
 
-// Station is a self-service point in the dining room: a water fountain or the sauce.
-// Students queue in front of it and serve themselves one at a time.
-//
-// A station stands against a wall: the first student of the queue stands half a tile above
-// the middle of its region, and the queue grows from there in the direction QueueDir.
 type Station struct {
 	Kind     agents.StationKind
 	Region   Region
@@ -27,12 +22,10 @@ type Station struct {
 	Refilling bool          // The cook is refilling it: students wait, the cook has priority.
 }
 
-// Available reports whether a student can still be served here.
 func (s *Station) Available() bool {
 	return !s.Limited || s.Portions > 0
 }
 
-// PickupTime is the time one student needs to serve themselves.
 func (s *Station) PickupTime() time.Duration {
 	if s.Kind == agents.Water {
 		return WaterPickupTime
@@ -40,12 +33,10 @@ func (s *Station) PickupTime() time.Duration {
 	return SaucePickupTime
 }
 
-// Head is where the first student of the queue stands.
 func (s *Station) Head() agents.Point {
 	return agents.Point{X: float64(s.Region.X + s.Region.Width/2), Y: float64(s.Region.Y) - Tile/2}
 }
 
-// Slot is where the index-th student of the queue stands.
 func (s *Station) Slot(index int, spacing float64) agents.Point {
 	head := s.Head()
 	return agents.Point{
@@ -54,7 +45,6 @@ func (s *Station) Slot(index int, spacing float64) agents.Point {
 	}
 }
 
-// initStations creates the queue and the stock of each station placed in New.
 func (w *Environment) initStations() {
 	for i := range w.Stations {
 		station := &w.Stations[i]
@@ -66,8 +56,6 @@ func (w *Environment) initStations() {
 	}
 }
 
-// stationRefillOptions lists the limited stations the cook should refill:
-// at or below the threshold, and not already full (otherwise the cook would go there again and again).
 func (w *Environment) stationRefillOptions() []agents.RestockOption {
 	var options []agents.RestockOption
 	for i := range w.Stations {
@@ -84,7 +72,6 @@ func (w *Environment) stationRefillOptions() []agents.RestockOption {
 	return options
 }
 
-// RefillStation brings a limited station back to its full stock and lets students use it again.
 func (w *Environment) RefillStation(index int) {
 	station := &w.Stations[index]
 	station.Portions = w.Settings.SaucePortions
