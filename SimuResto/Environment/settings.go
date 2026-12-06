@@ -10,7 +10,10 @@ import (
 	"unicode"
 )
 
-const SaucePickupTime = 6 * time.Second
+const (
+	SaucePickupTime = 6 * time.Second
+	WaterPickupTime = 5 * time.Second
+)
 
 type Settings struct {
 	StartTime time.Duration `group:"Time"`
@@ -38,8 +41,11 @@ type Settings struct {
 	// Dining and sauce station
 	MinDiningTime time.Duration `group:"Time"`
 	MaxDiningTime time.Duration `group:"Time"`
-	SaucePortions int           `group:"Counters"`
-	SauceCapacity int           `group:"Counters"` // length of queue of sauce
+	SaucePortions int           `group:"Counters"` // initial and maximum sauce stock
+
+	StationCapacity       int           `group:"Counters"` // longest queue at each water or sauce station
+	SauceRestockThreshold int           `group:"Counters"` // the cook refills the sauce at or below this stock
+	SauceRefillTime       time.Duration `group:"Time"`
 
 	Lunch  MealPeriod `group:"Lunch"`
 	Dinner MealPeriod `group:"Dinner"`
@@ -85,7 +91,10 @@ func DefaultSettings() Settings {
 		MinDiningTime:     8 * time.Minute,
 		MaxDiningTime:     20 * time.Minute,
 		SaucePortions:     100,
-		SauceCapacity:     8,
+		StationCapacity:   8,
+
+		SauceRestockThreshold: 20,
+		SauceRefillTime:       30 * time.Second,
 
 		Lunch: MealPeriod{
 			Open: 11*time.Hour + 30*time.Minute, Close: 13*time.Hour + 45*time.Minute,
@@ -333,6 +342,7 @@ func (s Settings) Validate() error {
 	}{
 		{"Service Time", s.ServiceTime}, {"Restock Duration", s.RestockDuration},
 		{"Payment Time", s.PaymentTime}, {"Min Dining Time", s.MinDiningTime},
+		{"Sauce Refill Time", s.SauceRefillTime},
 	} {
 		if err := positive(item.name, item.duration); err != nil {
 			return err
@@ -344,8 +354,14 @@ func (s Settings) Validate() error {
 	if s.SaucePortions < 0 {
 		return fmt.Errorf("Sauce Portions must be non-negative")
 	}
-	if s.SauceCapacity <= 0 {
-		return fmt.Errorf("Sauce Capacity must be positive")
+	if s.SauceRestockThreshold < 0 {
+		return fmt.Errorf("Sauce Restock Threshold must be non-negative")
+	}
+	if s.SaucePortions > 0 && s.SauceRestockThreshold >= s.SaucePortions {
+		return fmt.Errorf("Sauce Restock Threshold must be below Sauce Portions")
+	}
+	if s.StationCapacity <= 0 {
+		return fmt.Errorf("Station Capacity must be positive")
 	}
 	if s.ChoiceTemperature < 0 || math.IsNaN(s.ChoiceTemperature) || math.IsInf(s.ChoiceTemperature, 0) {
 		return fmt.Errorf("Choice Temperature must be a non-negative finite number")

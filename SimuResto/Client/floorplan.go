@@ -2,6 +2,7 @@ package client
 
 import (
 	"image"
+	"math"
 	"strconv"
 
 	agents "simuresto/SimuResto/Agents"
@@ -20,7 +21,11 @@ func DrawFloorplan(screen *ebiten.Image, snapshot engine.Snapshot) {
 	drawDoors(screen, layout, snapshot.OperatingPhase == environment.OperatingOpen)
 	drawStarterBaskets(screen, layout.StarterRegions, snapshot.Stock)
 
-	drawSaucePortions(screen, layout.WaterAndSauceRegion, snapshot.SaucePortions)
+	for i, station := range layout.Stations {
+		if station.Limited {
+			drawStationPortions(screen, station.Region, snapshot.Stations[i].Portions)
+		}
+	}
 	drawWorkers(screen, snapshot.Staff)
 }
 
@@ -100,15 +105,25 @@ func drawDoors(screen *ebiten.Image, layout engine.LayoutSnapshot, open bool) {
 	vector.FillRect(screen, door2.X, door2.Y+door2.Height-3, door2.Width, 3, wallDark, false)
 }
 
-func drawSaucePortions(screen *ebiten.Image, station environment.Region, portions int) {
+func drawStationPortions(screen *ebiten.Image, station environment.Region, portions int) {
 	text := strconv.Itoa(portions)
 	ebitenutil.DebugPrintAt(screen, text, int(station.X+station.Width/2)-3*len(text), int(station.Y+station.Height/2)-8)
 }
 
+var cookMotion = struct {
+	last   agents.Point
+	facing faceDirection
+}{facing: faceUp}
+
 func drawWorkers(screen *ebiten.Image, staff []engine.WorkerSnapshot) {
 	for _, worker := range staff {
 		if worker.Staff.Role != agents.Cashier {
-			drawStaff(screen, 0, faceUp, worker.Position)
+			dx, dy := worker.Position.X-cookMotion.last.X, worker.Position.Y-cookMotion.last.Y
+			if math.Hypot(dx, dy) > 0.05 && cookMotion.last != (agents.Point{}) {
+				cookMotion.facing = directionOf(dx, dy)
+			}
+			cookMotion.last = worker.Position
+			drawStaff(screen, 0, cookMotion.facing, worker.Position)
 			continue
 		}
 		drawSeatedStaff(screen, 1, faceLeft, worker.Position)

@@ -13,6 +13,8 @@ const (
 	SeatSize   = 8
 	seatOffset = tableWidth/2 + tile/2
 	rowStride  = 5 * tile
+
+	longTablesBottom = 28 * tile // The long tables stop above the strip along the serving line wall.
 )
 
 type DiningSeat struct {
@@ -34,14 +36,16 @@ type DiningLayout struct {
 	waiting    []int
 
 	CheckoutNodes [2]int
-	SauceEntrance int
-	SauceExit     int
 	TrayReturn    int
+
+	StationEntrances []int
+	StationExits     []int
+
+	CookEntrance int // Dining node at the end of Environment.CookToDiningRoute.
 }
 
 func newDiningLayout(world *environment.Environment) DiningLayout {
 	var layout DiningLayout
-	sauce := world.WaterAndSauceRegion
 	const aisleX, diningTop = environment.MapX + 47*tile + tile/2, 13 * tile
 	window := environment.Region{X: environment.MapX + 11*tile, Y: 8 * tile, Width: 60 * tile, Height: 3 * tile}
 	left := environment.Region{X: environment.MapX + 9*tile, Y: diningTop, Width: 36 * tile, Height: 20 * tile}
@@ -113,7 +117,7 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 		}
 	}
 
-	longHeight := sauce.Y - 3*tile - left.Y
+	longHeight := longTablesBottom - left.Y
 	for col, count := range leftCounts {
 		x := firstX + float32(col+1)*leftStride
 		table := addTable(environment.Region{X: x - tableWidth/2, Y: left.Y, Width: tableWidth, Height: longHeight})
@@ -150,7 +154,10 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 		}
 	}
 
-	layout.obstacles = append(layout.obstacles, sauce, world.Cashier2Region, world.CashierRegion)
+	for _, station := range world.Stations {
+		layout.obstacles = append(layout.obstacles, station.Region)
+	}
+	layout.obstacles = append(layout.obstacles, world.Cashier2Region, world.CashierRegion)
 	layout.obstacles = append(layout.obstacles, world.Walls...)
 
 	xs := make([]float64, 0, len(leftCounts)+rightColumns+3)
@@ -172,18 +179,32 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 		ys = append(ys, float64(rowY(i)-rowStride/2))
 	}
 
-	queueY := float64(sauce.Y) - tile/2
+	leftYs := append(slices.Clone(ys), bottom)
+	for i := range world.Stations {
+		head := world.Stations[i].Head()
+		leftYs = append(leftYs, head.Y-tile, head.Y)
+	}
+	slices.Sort(leftYs)
+	leftYs = slices.Compact(leftYs)
+
 	grid := make(map[agents.Point]int)
 
-	layout.addAisles(grid, xs[:leftColumns], append(slices.Clone(ys), queueY-tile, queueY, bottom))
+	layout.addAisles(grid, xs[:leftColumns], leftYs)
 	layout.addAisles(grid, xs[leftColumns-1:], append(ys, bottom))
 
 	for _, entry := range entries {
 		layout.connectSeat(entry.index, entry.direction)
 	}
 
-	layout.SauceEntrance = grid[agents.Point{X: aisleX, Y: queueY}]
-	layout.SauceExit = grid[agents.Point{X: aisleX, Y: queueY - tile}]
+	// Students join a queue behind its last place, and leave it one tile above its head.
+	for i := range world.Stations {
+		station := &world.Stations[i]
+		tail := station.Slot(world.Settings.StationCapacity-1, world.Settings.QueueSpacing)
+		exit := station.Head()
+		exit.Y -= tile
+		layout.StationEntrances = append(layout.StationEntrances, layout.alignedNode(tail, station.QueueDir))
+		layout.StationExits = append(layout.StationExits, layout.alignedNode(exit, agents.Vector{}))
+	}
 
 	lower := world.Checkout1Route[len(world.Checkout1Route)-1]
 	upper := world.Checkout2Route[len(world.Checkout2Route)-1]
@@ -228,6 +249,8 @@ func newDiningLayout(world *environment.Environment) DiningLayout {
 		grid[agents.Point{X: rightEdge, Y: top}],
 		grid[agents.Point{X: aisleX, Y: top}],
 	)
+
+	layout.CookEntrance = layout.alignedNode(world.CookToDiningRoute[len(world.CookToDiningRoute)-1], agents.Vector{})
 
 	return layout
 }

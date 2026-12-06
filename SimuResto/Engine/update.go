@@ -595,11 +595,10 @@ func (engine *engine) advancePayment(
 
 	world.Queue.Remove(id)
 	engine.prepareDining(world, student)
-	if student.Student.WantsSauce && world.Sauce.Portions > 0 {
-		student.RetrySauce = !engine.joinSauceQueue(world, student)
-	}
-	if student.Target != agents.TargetSauce {
-		engine.requestSeat(world, student, engine.dining.CheckoutNodes[cashierIndex], nil)
+	student.Errands = student.Student.NewErrands()
+	checkout := engine.dining.CheckoutNodes[cashierIndex]
+	if !engine.tryNextErrand(world, student, checkout, nil, false) {
+		engine.requestSeat(world, student, checkout, nil)
 	}
 
 	engine.advanceStudentOutsideQueue(world, student, *remainingTime)
@@ -679,8 +678,8 @@ func (e *engine) advanceStudentOutsideQueue(world *environment.Environment, stud
 	remainingTime := dt
 
 	for remainingTime > 0 {
-		if student.Target == agents.TargetSauce {
-			remainingTime = e.advanceSaucePickup(world, student, remainingTime)
+		if student.Target == agents.TargetStation {
+			remainingTime = e.advanceStationPickup(world, student, remainingTime)
 			continue
 		}
 		switch student.Status {
@@ -723,13 +722,16 @@ func (e *engine) advanceStudentOutsideQueue(world *environment.Environment, stud
 			}
 
 		case agents.Dining:
-			if student.RemainingDining <= student.DiningTime/2 || world.Sauce.Portions == 0 {
-				student.RetrySauce = false
+			// Past half the meal, the student gives up on what they could not fetch.
+			if student.RemainingDining <= student.DiningTime/2 && len(student.Errands) > 0 {
+				world.Statistics.ErrandsGivenUp += len(student.Errands)
+				student.Errands = nil
 			}
-			if student.RetrySauce &&
-				world.Sauce.Queue.Len() <= world.Sauce.Queue.Capacity()/2 && e.joinSauceQueue(world, student) {
-				student.RetrySauce = false
-				continue
+			if len(student.Errands) > 0 {
+				from, approach := e.seatApproach(student)
+				if e.tryNextErrand(world, student, from, approach, true) {
+					continue
+				}
 			}
 			timeSpentEating := min(remainingTime, student.RemainingDining)
 			remainingTime -= timeSpentEating

@@ -14,14 +14,18 @@ type StaffData struct {
 type RestockOption struct {
 	CounterIndex int
 	DishID       string
+
+	IsStation    bool
+	StationIndex int
+
+	Duration time.Duration // Time the job takes.
 }
 
 type RestockObservation struct {
 	Active        bool
-	CounterIndex  int
-	DishID        string
+	Job           RestockOption // The job in progress when Active.
 	RemainingTime time.Duration
-	Duration      time.Duration
+	Duration      time.Duration // Time of one more dish batch.
 	Options       []RestockOption
 }
 
@@ -39,8 +43,8 @@ type StaffDecision struct {
 	BusyTime           time.Duration
 	RemainingTime      time.Duration
 
-	RestockDishID    string
-	RestockCounter   int
+	Restocking       bool
+	RestockJob       RestockOption
 	RestockCompleted bool
 }
 

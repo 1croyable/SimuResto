@@ -53,24 +53,24 @@ type ZoneSnapshot struct {
 }
 
 type LayoutSnapshot struct {
-	Roads               []environment.Region
-	StarterRegions      [2]environment.Region
-	MainRegion          environment.Region
-	Tabletops           []environment.Region
-	SeatPositions       []agents.Point
-	WasteRegion         environment.Region
-	WaterAndSauceRegion environment.Region
-	Doors               []environment.Region
-	CutleryRegion       environment.Region
-	StairsRegion        environment.Region
-	FridgeRegion        environment.Region
-	FruitRegion         environment.Region
-	Walls               []environment.Region
-	KitchenRegion       environment.Region
-	KitchenDoors        []environment.Region
-	Route               []agents.Point
-	Starter2Route       []agents.Point
-	MainRoute           []agents.Point
+	Roads          []environment.Region
+	StarterRegions [2]environment.Region
+	MainRegion     environment.Region
+	Tabletops      []environment.Region
+	SeatPositions  []agents.Point
+	WasteRegion    environment.Region
+	Stations       []StationLayout
+	Doors          []environment.Region
+	CutleryRegion  environment.Region
+	StairsRegion   environment.Region
+	FridgeRegion   environment.Region
+	FruitRegion    environment.Region
+	Walls          []environment.Region
+	KitchenRegion  environment.Region
+	KitchenDoors   []environment.Region
+	Route          []agents.Point
+	Starter2Route  []agents.Point
+	MainRoute      []agents.Point
 
 	Cashier1Region environment.Region
 	Checkout1Route []agents.Point
@@ -119,7 +119,7 @@ type Snapshot struct {
 	Done           bool
 	Counters       [environment.CounterCount][]environment.CounterStock
 	Restock        environment.RestockState
-	SaucePortions  int
+	Stations       []StationStatus // Indexed like Layout.Stations.
 	FruitOnDisplay bool
 }
 
@@ -149,27 +149,27 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 			OperatingPhase: world.OperatingPhase,
 		},
 		Layout: LayoutSnapshot{
-			Roads:               append([]environment.Region(nil), world.Roads...),
-			StarterRegions:      world.StarterRegions,
-			MainRegion:          world.MainRegion,
-			Cashier1Region:      world.CashierRegion,
-			WasteRegion:         world.WasteRegion,
-			WaterAndSauceRegion: world.WaterAndSauceRegion,
-			Doors:               append([]environment.Region(nil), world.Doors...),
-			CutleryRegion:       world.CutleryRegion,
-			StairsRegion:        world.StairsRegion,
-			FridgeRegion:        world.FridgeRegion,
-			FruitRegion:         world.FruitRegion,
-			Walls:               world.Walls,
-			KitchenRegion:       world.KitchenRegion,
-			KitchenDoors:        append([]environment.Region(nil), world.KitchenDoors...),
-			Route:               append([]agents.Point(nil), world.Starter1Route...),
-			Starter2Route:       append([]agents.Point(nil), world.Starter2Route...),
-			MainRoute:           append([]agents.Point(nil), world.MainRoute...),
-			Checkout1Route:      append([]agents.Point(nil), world.Checkout1Route...),
-			ExitRoute:           append([]agents.Point(nil), world.ExitRoute...),
-			Cashier2Region:      world.Cashier2Region,
-			Checkout2Route:      append([]agents.Point(nil), world.Checkout2Route...),
+			Roads:          append([]environment.Region(nil), world.Roads...),
+			StarterRegions: world.StarterRegions,
+			MainRegion:     world.MainRegion,
+			Cashier1Region: world.CashierRegion,
+			WasteRegion:    world.WasteRegion,
+			Stations:       stationLayouts(world.Stations),
+			Doors:          append([]environment.Region(nil), world.Doors...),
+			CutleryRegion:  world.CutleryRegion,
+			StairsRegion:   world.StairsRegion,
+			FridgeRegion:   world.FridgeRegion,
+			FruitRegion:    world.FruitRegion,
+			Walls:          world.Walls,
+			KitchenRegion:  world.KitchenRegion,
+			KitchenDoors:   append([]environment.Region(nil), world.KitchenDoors...),
+			Route:          append([]agents.Point(nil), world.Starter1Route...),
+			Starter2Route:  append([]agents.Point(nil), world.Starter2Route...),
+			MainRoute:      append([]agents.Point(nil), world.MainRoute...),
+			Checkout1Route: append([]agents.Point(nil), world.Checkout1Route...),
+			ExitRoute:      append([]agents.Point(nil), world.ExitRoute...),
+			Cashier2Region: world.Cashier2Region,
+			Checkout2Route: append([]agents.Point(nil), world.Checkout2Route...),
 		},
 	}
 	// Dining furniture stays fixed for the lifetime of this simulation.
@@ -346,7 +346,17 @@ func (e *engine) buildSnapshot(world *environment.Environment, done bool, previo
 
 	s.Counters = world.Counters
 	s.Restock = world.Restock
-	s.SaucePortions = world.Sauce.Portions
+	for _, station := range world.Stations {
+		status := StationStatus{
+			Portions: station.Portions,
+			QueueLen: station.Queue.Len(),
+			Served:   station.Served,
+		}
+		if station.Served > 0 {
+			status.AverageVisit = station.VisitTime / time.Duration(station.Served)
+		}
+		s.Stations = append(s.Stations, status)
+	}
 	s.FruitOnDisplay = world.GetCurrentPeriod().Fruit && world.HasStock(environment.FruitDishID, 1)
 
 	for i := range s.Counters {
@@ -380,6 +390,8 @@ func cloneSnapshot(source Snapshot) Snapshot {
 	s.Layout.Roads = append([]environment.Region(nil), source.Layout.Roads...)
 	s.Layout.Doors = append([]environment.Region(nil), source.Layout.Doors...)
 	s.Layout.KitchenDoors = append([]environment.Region(nil), source.Layout.KitchenDoors...)
+	s.Layout.Stations = append([]StationLayout(nil), source.Layout.Stations...)
+	s.Stations = append([]StationStatus(nil), source.Stations...)
 	s.Layout.Route = append([]agents.Point(nil), source.Layout.Route...)
 	s.Layout.Starter2Route = append([]agents.Point(nil), source.Layout.Starter2Route...)
 	s.Layout.MainRoute = append([]agents.Point(nil), source.Layout.MainRoute...)
@@ -421,4 +433,25 @@ func cloneSnapshot(source Snapshot) Snapshot {
 
 func (g *Game) Snapshot() Snapshot {
 	return cloneSnapshot(g.snapshot)
+}
+
+type StationStatus struct {
+	Portions     int // Only meaningful for limited stations.
+	QueueLen     int
+	Served       int
+	AverageVisit time.Duration // From joining the queue to being served.
+}
+
+type StationLayout struct {
+	Kind    agents.StationKind
+	Region  environment.Region
+	Limited bool
+}
+
+func stationLayouts(stations []environment.Station) []StationLayout {
+	layouts := make([]StationLayout, len(stations))
+	for i, station := range stations {
+		layouts[i] = StationLayout{Kind: station.Kind, Region: station.Region, Limited: station.Limited}
+	}
+	return layouts
 }

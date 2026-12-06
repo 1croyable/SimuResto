@@ -20,4 +20,9 @@ type Statistics struct {
 
 	CookRestockTime time.Duration
 	RestockBatches  int
+
+	ErrandsGivenUp int // Water or sauce a student wanted but gave up on (out of stock or queues too long).
+
+	SauceRestocks  int           // Times the cook refilled the sauce.
+	OutOfStockTime time.Duration // Total time a limited station (the sauce) was empty.
 }
