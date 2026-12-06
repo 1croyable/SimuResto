@@ -24,6 +24,7 @@ type Game struct {
 	frameLimiter  client.FrameLimiter
 	SettingsPage  *client.SettingsPage
 	pausedSpeed   float64
+	volume        int
 	audio         *client.GameAudio
 	quitRequested bool
 	inspector     client.Inspector
@@ -102,6 +103,14 @@ func (g *Game) Update() error {
 			case client.PauseIncreaseHit(x, y):
 				g.audio.PlayButtonClick()
 				g.pausedSpeed = client.AdjustPauseSpeed(g.pausedSpeed, +1)
+			case client.PauseVolumeDecreaseHit(x, y):
+				g.volume = client.AdjustPauseVolume(g.volume, -1)
+				g.audio.SetMasterVolume(g.volume)
+				g.audio.PlayButtonClick()
+			case client.PauseVolumeIncreaseHit(x, y):
+				g.volume = client.AdjustPauseVolume(g.volume, +1)
+				g.audio.SetMasterVolume(g.volume)
+				g.audio.PlayButtonClick()
 			case client.PauseResumeHit(x, y):
 				g.audio.PlayButtonClick()
 				g.resumeSimulation()
@@ -165,6 +174,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	client.DrawTrayCarousel(screen, snapshot.Layout.WasteRegion, snapshot)
 
 	client.DrawStudents(screen, snapshot)
+	client.DrawAmbientLighting(screen, snapshot)
 
 	// F2 gizmos
 	if g.showGizmos {
@@ -180,7 +190,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	// Pause menu
 	if g.Mode == client.Paused {
-		client.DrawPauseMenu(screen, g.pausedSpeed)
+		client.DrawPauseMenu(screen, g.pausedSpeed, g.volume)
 	}
 }
 
@@ -259,6 +269,7 @@ func main() {
 	game := &Game{
 		Settings: settings,
 		Mode:     client.Home,
+		volume:   100,
 		audio:    gameAudio,
 	}
 
