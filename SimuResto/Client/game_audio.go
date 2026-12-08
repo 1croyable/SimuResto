@@ -39,6 +39,8 @@ const (
 type GameAudio struct {
 	music, cafeteria, button *audio.Player
 	lastMixUpdate            time.Time
+	VolumeFactor             float64
+	cafeteriaBGMBaseVolume   float64
 }
 
 func NewGameAudio() (*GameAudio, error) {
@@ -89,7 +91,16 @@ func NewGameAudio() (*GameAudio, error) {
 		cafeteria:     cafeteria,
 		button:        button,
 		lastMixUpdate: time.Now(),
+		VolumeFactor:  1,
 	}, nil
+}
+
+func (a *GameAudio) SetMasterVolume(percent int) {
+	percent = max(0, min(100, percent))
+	a.VolumeFactor = float64(percent) / 100
+	a.music.SetVolume(musicVolume * a.VolumeFactor)
+	a.button.SetVolume(buttonVolume * a.VolumeFactor)
+	a.cafeteria.SetVolume(a.cafeteriaBGMBaseVolume * a.VolumeFactor)
 }
 
 func (a *GameAudio) PlayButtonClick() {
@@ -122,13 +133,13 @@ func (a *GameAudio) UpdateCafeteria(simulation *engine.Game) {
 	now := time.Now()
 	fade := 1 - math.Exp(-float64(now.Sub(a.lastMixUpdate))/float64(cafeteriaFadeTime))
 	a.lastMixUpdate = now
-	current := a.cafeteria.Volume()
 	target := cafeteriaVolume(seated, seats)
-	volume := current + (target-current)*fade
+	volume := a.cafeteriaBGMBaseVolume + (target-a.cafeteriaBGMBaseVolume)*fade
 	if math.Abs(volume-target) < 0.001 {
 		volume = target
 	}
-	a.cafeteria.SetVolume(volume)
+	a.cafeteriaBGMBaseVolume = volume
+	a.cafeteria.SetVolume(a.cafeteriaBGMBaseVolume * a.VolumeFactor)
 }
 
 func cafeteriaVolume(seated, seats int) float64 {
