@@ -7,11 +7,13 @@ import (
 )
 
 type Game struct {
-	engine   *engine
-	World    *environment.Environment
-	snapshot Snapshot
-	done     bool
-	err      error
+	engine    *engine
+	World     *environment.Environment
+	snapshot  Snapshot
+	done      bool
+	err       error
+	lunchMark environment.Statistics // counters when dinner opened
+	markTaken bool
 }
 
 func NewGame(world *environment.Environment) *Game {
@@ -59,6 +61,11 @@ func (g *Game) Step(dt time.Duration) {
 	lunchClosed := from < setting.Lunch.Close && to >= setting.Lunch.Close
 	dinnerClosed := from < setting.Dinner.Close && to >= setting.Dinner.Close
 
+	if from < setting.Dinner.Open && to >= setting.Dinner.Open {
+		g.lunchMark = world.Statistics
+		g.markTaken = true
+	}
+
 	if lunchClosed || dinnerClosed {
 		engine.removeOutsideStudents(world)
 	}
@@ -102,8 +109,11 @@ func (g *Game) finish(err error) (bool, error) {
 	g.engine.closeAgents()
 
 	g.snapshot = g.engine.buildSnapshot(g.World, true, g.snapshot)
+	g.snapshot.Meals = g.mealSummaries()
 	return true, err
 }
+
+func (g *Game) Finished() bool { return g.done }
 
 func (g *Game) Close() {
 	g.finish(nil)
