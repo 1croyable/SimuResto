@@ -86,6 +86,10 @@ func (g *Game) Step(dt time.Duration) {
 	engine.advanceAisleAvoidance(world, dt)
 
 	g.snapshot = engine.buildSnapshot(world, g.done, g.snapshot)
+
+	if to >= setting.EndTime {
+		g.finish(nil)
+	}
 }
 
 func (g *Game) finish(err error) (bool, error) {
