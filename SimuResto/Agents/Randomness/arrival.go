@@ -13,6 +13,14 @@ type ArrivalWindow struct {
 	Start, End, Peak      time.Duration
 	SigmaLeft, SigmaRight time.Duration
 	UniformRatio          float64
+	Slots                 []ArrivalSlot
+}
+
+// ArrivalSlot is a part of the day where students arrive uniformly.
+// Weight is relative to the other slots of the same meal.
+type ArrivalSlot struct {
+	Start, End time.Duration
+	Weight     float64
 }
 
 type arrivalSession struct {
@@ -27,9 +35,14 @@ type ArrivalProcess struct {
 func NewArrivalProcess(windows [2]ArrivalWindow, start time.Duration) (*ArrivalProcess, error) {
 	p := &ArrivalProcess{}
 	for i, w := range windows {
-		if w.Count < 0 ||
-			w.Start < 0 ||
-			w.Peak <= w.Start ||
+		if w.Count < 0 || w.Start < 0 || w.End <= w.Start {
+			return nil, fmt.Errorf("invalid arrival window %d", i)
+		}
+		if len(w.Slots) > 0 {
+			if err := validateSlots(w); err != nil {
+				return nil, fmt.Errorf("%s arrivals: %w", [2]string{"Lunch", "Dinner"}[i], err)
+			}
+		} else if w.Peak <= w.Start ||
 			w.Peak >= w.End ||
 			w.SigmaLeft <= 0 ||
 			w.SigmaRight <= 0 ||
@@ -83,6 +96,10 @@ func arrivalCDF(w ArrivalWindow, t time.Duration) float64 {
 		return 1
 	}
 
+	if len(w.Slots) > 0 {
+		return slotCDF(w.Slots, t)
+	}
+
 	uniform := float64(t-w.Start) / float64(w.End-w.Start)
 
 	gaussian := gaussianArea(w, w.Start, t) /
@@ -92,6 +109,49 @@ func arrivalCDF(w ArrivalWindow, t time.Duration) float64 {
 		w.UniformRatio*uniform+
 			(1-w.UniformRatio)*gaussian,
 	))
+}
+
+func validateSlots(w ArrivalWindow) error {
+	total := 0.0
+	for i, slot := range w.Slots {
+		name := fmt.Sprintf("slot %s-%s", clockText(slot.Start), clockText(slot.End))
+		if slot.Start >= slot.End {
+			return fmt.Errorf("%s must end after it starts", name)
+		}
+		if math.IsNaN(slot.Weight) || math.IsInf(slot.Weight, 0) || slot.Weight < 0 {
+			return fmt.Errorf("%s has an invalid number of students", name)
+		}
+		if slot.Start < w.Start || slot.End > w.End {
+			return fmt.Errorf("%s is outside the arrival window %s-%s", name, clockText(w.Start), clockText(w.End))
+		}
+		if i > 0 && slot.Start < w.Slots[i-1].End {
+			return fmt.Errorf("%s overlaps the previous slot", name)
+		}
+		total += slot.Weight
+	}
+	if total <= 0 {
+		return fmt.Errorf("all slots have 0 students")
+	}
+	return nil
+}
+
+func clockText(d time.Duration) string {
+	return fmt.Sprintf("%02d:%02d", int(d/time.Hour), int(d%time.Hour/time.Minute))
+}
+
+// Slots are sorted and do not overlap; nobody arrives between them.
+func slotCDF(slots []ArrivalSlot, t time.Duration) float64 {
+	total, done := 0.0, 0.0
+	for _, slot := range slots {
+		total += slot.Weight
+		switch {
+		case t >= slot.End:
+			done += slot.Weight
+		case t > slot.Start:
+			done += slot.Weight * float64(t-slot.Start) / float64(slot.End-slot.Start)
+		}
+	}
+	return done / total
 }
 
 func gaussianArea(w ArrivalWindow, from, to time.Duration) float64 {
