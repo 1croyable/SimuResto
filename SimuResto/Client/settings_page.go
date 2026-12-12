@@ -26,6 +26,8 @@ type SettingsPage struct {
 	buffer        string
 	replaceOnType bool
 	errorMessage  string
+	notice        string // short message after saving or loading
+	dialog        *configDialog
 }
 
 type settingsRow struct {
@@ -43,14 +45,16 @@ const (
 )
 
 var (
-	configPanel  = centredRect((screenHeight-700)/2, 880, 700)
-	configRowsY  = configPanel.Y + 134
-	configRowH   = 30
-	configRows   = 14
-	configTable  = widgetRect{X: configPanel.X + 24, Y: configRowsY, W: configPanel.W - 48, H: configRows * configRowH}
-	configValueX = configPanel.X + 500
-	configSave   = widgetRect{X: configPanel.centreX() - 230, Y: configPanel.Y + 622, W: 220, H: 56}
-	configCancel = widgetRect{X: configPanel.centreX() + 10, Y: configPanel.Y + 622, W: 220, H: 56}
+	configPanel    = centredRect((screenHeight-700)/2, 880, 700)
+	configRowsY    = configPanel.Y + 134
+	configRowH     = 30
+	configRows     = 14
+	configTable    = widgetRect{X: configPanel.X + 24, Y: configRowsY, W: configPanel.W - 48, H: configRows * configRowH}
+	configValueX   = configPanel.X + 500
+	configSave     = widgetRect{X: configPanel.centreX() - 230, Y: configPanel.Y + 622, W: 220, H: 56}
+	configCancel   = widgetRect{X: configPanel.centreX() + 10, Y: configPanel.Y + 622, W: 220, H: 56}
+	configSaveFile = widgetRect{X: configPanel.X + 24, Y: configPanel.Y + 630, W: 170, H: 40}
+	configLoadFile = widgetRect{X: configPanel.X + configPanel.W - 24 - 170, Y: configPanel.Y + 630, W: 170, H: 40}
 )
 
 func NewSettingsPage(settings *environment.Settings) *SettingsPage {
@@ -185,7 +189,72 @@ func (p *SettingsPage) clickRow(row settingsRow) {
 	p.folded[row.group] = !p.folded[row.group]
 }
 
+// openSaveDialog asks for a name; only valid settings can be saved.
+func (p *SettingsPage) openSaveDialog() {
+	if !p.commit() {
+		return
+	}
+	if err := p.settings.Validate(); err != nil {
+		p.errorMessage = err.Error()
+		return
+	}
+	names, _ := environment.ListConfigs()
+	p.dialog = newSaveDialog(names)
+}
+
+func (p *SettingsPage) openLoadDialog() {
+	p.active = -1
+	names, err := environment.ListConfigs()
+	if err != nil {
+		p.errorMessage = "Cannot read " + environment.ConfigDir + ": " + err.Error()
+		return
+	}
+	p.dialog = newLoadDialog(names)
+}
+
+func (p *SettingsPage) updateDialog(playButtonClick func()) {
+	p.dialog.Update(playButtonClick)
+	if !p.dialog.done {
+		return
+	}
+	dialog := p.dialog
+	p.dialog = nil
+	if !dialog.confirmed {
+		return
+	}
+	if dialog.saving {
+		p.saveConfig(dialog.choice)
+	} else {
+		p.loadConfig(dialog.choice)
+	}
+}
+
+func (p *SettingsPage) saveConfig(name string) {
+	if err := p.settings.SaveConfig(name); err != nil {
+		p.errorMessage = err.Error()
+		return
+	}
+	p.errorMessage = ""
+	p.notice = "Saved " + name
+}
+
+// loadConfig keeps the settings unchanged if the file is not valid.
+func (p *SettingsPage) loadConfig(name string) {
+	if err := p.settings.LoadConfig(name); err != nil {
+		p.errorMessage = "Load failed: " + err.Error()
+		return
+	}
+	p.fields = p.settings.Fields()
+	p.errorMessage = ""
+	p.notice = "Loaded " + name
+}
+
 func (p *SettingsPage) Update(playButtonClick func()) (bool, bool) {
+	if p.dialog != nil {
+		p.updateDialog(playButtonClick)
+		return false, false
+	}
+
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		*p.settings = p.backup
 		return false, true
@@ -203,6 +272,19 @@ func (p *SettingsPage) Update(playButtonClick func()) (bool, bool) {
 
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		x, y := ebiten.CursorPosition()
+		p.notice = ""
+
+		if configSaveFile.contains(x, y) {
+			playButtonClick()
+			p.openSaveDialog()
+			return false, false
+		}
+
+		if configLoadFile.contains(x, y) {
+			playButtonClick()
+			p.openLoadDialog()
+			return false, false
+		}
 
 		if configSave.contains(x, y) {
 			playButtonClick()
@@ -325,10 +407,18 @@ func (p *SettingsPage) Draw(screen *ebiten.Image) {
 			message = message[:103]
 		}
 		drawTextLeft(screen, message, w.smallFace, left, infoY+24, textError)
+	} else if p.notice != "" {
+		drawTextLeft(screen, p.notice, w.smallFace, left, infoY+24, textMuted)
 	}
 
 	drawButton(screen, configSave, "Save & Start", greenButton)
 	drawButton(screen, configCancel, "Cancel", lightButton)
+	drawButton(screen, configSaveFile, "Save config", lightButton)
+	drawButton(screen, configLoadFile, "Load config", lightButton)
+
+	if p.dialog != nil {
+		p.dialog.Draw(screen)
+	}
 }
 
 func (p *SettingsPage) drawGroupHeader(screen *ebiten.Image, group string, left, y int) {

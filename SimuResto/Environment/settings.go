@@ -19,6 +19,7 @@ const (
 
 type Settings struct {
 	StartTime time.Duration `group:"Time"`
+	EndTime   time.Duration `group:"Time"` // the simulation stops at this time of day
 
 	// Students
 	StudentCount int           `group:"Students"`
@@ -75,6 +76,7 @@ type ArrivalPeriod struct {
 func DefaultSettings() Settings {
 	return Settings{
 		StartTime: 11*time.Hour + 10*time.Minute,
+		EndTime:   20*time.Hour + 30*time.Minute,
 
 		StudentCount: 1000,
 		MealPrice:    randomness.ReferenceMealPrice,
@@ -274,7 +276,7 @@ func (s *Settings) SetField(key, input string) error {
 
 func clockSetting(key string) bool {
 	switch key {
-	case "StartTime",
+	case "StartTime", "EndTime",
 		"Lunch.Open", "Lunch.Close", "Dinner.Open", "Dinner.Close",
 		"LunchArrivals.Start", "LunchArrivals.End", "LunchArrivals.Peak",
 		"DinnerArrivals.Start", "DinnerArrivals.End", "DinnerArrivals.Peak":
@@ -335,6 +337,9 @@ func (s Settings) Validate() error {
 	}
 	if s.StartTime < 0 || s.StartTime >= 24*time.Hour {
 		return fmt.Errorf("Start Time must be between 00:00 and 23:59")
+	}
+	if s.EndTime <= s.StartTime || s.EndTime > 24*time.Hour {
+		return fmt.Errorf("End Time must be after Start Time and at most 24:00")
 	}
 	if s.StudentCount <= 0 {
 		return fmt.Errorf("Student Count must be positive")
