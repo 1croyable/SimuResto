@@ -2,6 +2,7 @@ package client
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 
@@ -23,9 +24,22 @@ const (
 	suggestedName = "my-settings"
 )
 
+func (d *configDialog) canDelete(index int) bool {
+	return !d.choosing || d.names[index] != environment.FormulaProfile
+}
+
+func (d *configDialog) deleteRect(list widgetRect, line int) widgetRect {
+	return widgetRect{X: list.X + list.W - 88, Y: list.Y + line*dialogRowH + 4, W: 80, H: dialogRowH - 8}
+}
+
 // configDialog is the small window opened by "Save config" (type a name)
 // and "Load config" (pick a saved name).
 type configDialog struct {
+	title     string
+	choosing  bool   // choosing an item, with buttons to build a new one
+	current   string // choosing: the item in use now
+	deleting  int    // choosing: row whose Del button waits for a second click, or -1
+	action    string // "new", "edit" or "import" when one of those buttons was used
 	saving    bool
 	name      string   // saving: the name being typed
 	replace   bool     // saving: the first typed character replaces the suggestion
@@ -42,7 +56,11 @@ func newSaveDialog(names []string) *configDialog {
 }
 
 func newLoadDialog(names []string) *configDialog {
-	return &configDialog{names: names}
+	return &configDialog{title: "Load config", names: names, deleting: -1}
+}
+
+func newChoiceDialog(title string, names []string, current string) *configDialog {
+	return &configDialog{title: title, choosing: true, names: names, current: current, deleting: -1}
 }
 
 func (d *configDialog) rect() widgetRect {
@@ -61,6 +79,14 @@ func (d *configDialog) saveButtons(r widgetRect) (save, cancel widgetRect) {
 
 func (d *configDialog) closeButton(r widgetRect) widgetRect {
 	return widgetRect{X: r.centreX() - 100, Y: r.Y + dialogLoadH - dialogBtnH - 18, W: 200, H: dialogBtnH}
+}
+
+func (d *configDialog) choiceButtons(r widgetRect) (create, edit, load, closing widgetRect) {
+	y := r.Y + dialogLoadH - dialogBtnH - 18
+	button := func(i int) widgetRect {
+		return widgetRect{X: r.X + 24 + i*(106+8), Y: y, W: 106, H: dialogBtnH}
+	}
+	return button(0), button(1), button(2), button(3)
 }
 
 func (d *configDialog) list(r widgetRect) widgetRect {
@@ -152,11 +178,48 @@ func (d *configDialog) updateLoad(playButtonClick func()) {
 		return
 	}
 	x, y := ebiten.CursorPosition()
-	if d.closeButton(r).contains(x, y) {
+	if d.choosing {
+		create, edit, load, closing := d.choiceButtons(r)
+		switch {
+		case create.contains(x, y):
+			playButtonClick()
+			d.action, d.done = "new", true
+			return
+		case edit.contains(x, y):
+			playButtonClick()
+			if d.current == "" || d.current == environment.FormulaProfile {
+				d.message = "Click a table in the list first, then Edit."
+				return
+			}
+			d.action, d.done = "edit", true
+			return
+		case load.contains(x, y):
+			playButtonClick()
+			d.action, d.done = "import", true
+			return
+		case closing.contains(x, y):
+			playButtonClick()
+			d.done = true
+			return
+		}
+	} else if d.closeButton(r).contains(x, y) {
 		playButtonClick()
 		d.done = true
 		return
 	}
+	for line := 0; line < dialogListN && d.first+line < len(d.names); line++ {
+		index := d.first + line
+		if !d.canDelete(index) || !d.deleteRect(list, line).contains(x, y) {
+			continue
+		}
+		playButtonClick()
+		if d.deleting == index {
+			d.choice, d.action, d.done = d.names[index], "delete", true
+		}
+		d.deleting = index
+		return
+	}
+	d.deleting = -1
 	if list.contains(x, y) {
 		if index := d.first + (y-list.Y)/dialogRowH; index < len(d.names) {
 			playButtonClick()
@@ -176,7 +239,7 @@ func (d *configDialog) Draw(screen *ebiten.Image) {
 		d.drawSave(screen, r)
 		return
 	}
-	drawPanel(screen, r, "Load config", dialogBarH)
+	drawPanel(screen, r, d.title, dialogBarH)
 
 	list := d.list(r)
 	if len(d.names) == 0 {
@@ -192,16 +255,38 @@ func (d *configDialog) Draw(screen *ebiten.Image) {
 		}
 		y := list.Y + line*dialogRowH
 		band := groupBand
-		if mouseX >= list.X && mouseX < list.X+list.W && mouseY >= y && mouseY < y+dialogRowH {
+		selected := d.choosing && d.names[index] == d.current
+		if selected || mouseX >= list.X && mouseX < list.X+list.W && mouseY >= y && mouseY < y+dialogRowH {
 			band = rowActive
 		}
 		vector.FillRect(screen, float32(list.X), float32(y+1), float32(list.W), float32(dialogRowH-2), band, false)
 		drawTextLeft(screen, d.names[index], w.bodyFace, list.X+16, y+dialogRowH/2, textDark)
+		if selected {
+			vector.FillRect(screen, float32(list.X), float32(y+1), 5, float32(dialogRowH-2), color.RGBA{R: 42, G: 108, B: 184, A: 255}, false)
+			drawTextLeft(screen, "selected", w.smallFace, list.X+list.W-190, y+dialogRowH/2, textMuted)
+		}
+		if d.canDelete(index) {
+			label := "Del"
+			if d.deleting == index {
+				label = "Sure?"
+			}
+			drawButton(screen, d.deleteRect(list, line), label, lightButton)
+		}
 	}
 
-	if len(d.names) > dialogListN {
-		drawTextCentred(screen, fmt.Sprintf("%d saved  ·  Wheel: scroll", len(d.names)), w.smallFace,
-			r.centreX(), list.Y+list.H+14, textMuted)
+	if d.message != "" {
+		drawTextCentred(screen, d.message, w.smallFace, r.centreX(), list.Y+list.H+2, textError)
+	} else if len(d.names) > dialogListN {
+		drawTextCentred(screen, fmt.Sprintf("%d items  ·  Wheel: scroll", len(d.names)), w.smallFace,
+			r.centreX(), list.Y+list.H+2, textMuted)
+	}
+	if d.choosing {
+		create, edit, load, closing := d.choiceButtons(r)
+		drawButton(screen, create, "New", greenButton)
+		drawButton(screen, edit, "Edit", lightButton)
+		drawButton(screen, load, "Import", lightButton)
+		drawButton(screen, closing, "Close", lightButton)
+		return
 	}
 	drawButton(screen, d.closeButton(r), "Close", lightButton)
 }
