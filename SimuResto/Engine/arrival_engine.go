@@ -45,22 +45,9 @@ func (e *engine) initArrivals(world *environment.Environment) error {
 		return fmt.Errorf("invalid student count or dinner share")
 	}
 
-	dinner := int(math.Round(float64(totalStudents) * s.DinnerShare))
-
-	makeArrivalWindow := func(p environment.ArrivalPeriod, count int) randomness.ArrivalWindow {
-		return randomness.ArrivalWindow{
-			Count:        count,
-			Start:        p.Start,
-			End:          p.End,
-			Peak:         p.Peak,
-			SigmaLeft:    p.SigmaLeft,
-			SigmaRight:   p.SigmaRight,
-			UniformRatio: p.UniformRatio,
-		}
-	}
-
-	windows := [2]randomness.ArrivalWindow{
-		makeArrivalWindow(s.LunchArrivals, totalStudents-dinner), makeArrivalWindow(s.DinnerArrivals, dinner),
+	windows, err := s.ArrivalWindows()
+	if err != nil {
+		return err
 	}
 
 	process, err := randomness.NewArrivalProcess(windows, s.StartTime)

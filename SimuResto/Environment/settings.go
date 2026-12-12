@@ -26,6 +26,8 @@ type Settings struct {
 	MealPrice    float64       `group:"Students"` // 1 or 3.3 EUR
 	BasePatience time.Duration `group:"Students"`
 
+	ArrivalProfile string `group:"Students"` // "default" or a file name in arrivals/
+
 	// Movement and queues
 	QueueSpacing float64 `group:"Movement"`
 	WalkingSpeed float64 `group:"Movement"` // Map units / simulated second
@@ -81,6 +83,8 @@ func DefaultSettings() Settings {
 		StudentCount: 1000,
 		MealPrice:    randomness.ReferenceMealPrice,
 		BasePatience: 10 * time.Minute,
+
+		ArrivalProfile: FormulaProfile,
 
 		QueueSpacing: 16,
 		WalkingSpeed: 180,
@@ -191,6 +195,9 @@ func collectFields(fields []SettingField, value reflect.Value, prefix, group str
 			if key == "MealPrice" {
 				entry.Hint = "1 or 3.3 EUR"
 			}
+		case value.Kind() == reflect.String:
+			entry.Value = value.String()
+			entry.Hint = "click or Space to choose a profile"
 		case value.Kind() == reflect.Bool:
 			entry.IsBool = true
 			entry.Value = "No"
@@ -251,6 +258,16 @@ func (s *Settings) SetField(key, input string) error {
 		}
 		if err == nil {
 			value.SetFloat(f)
+		}
+	case value.Kind() == reflect.String:
+		if input == "" || input == "formula" {
+			input = FormulaProfile
+		}
+		if input != FormulaProfile {
+			err = ValidateConfigName(input)
+		}
+		if err == nil {
+			value.SetString(input)
 		}
 	case value.Kind() == reflect.Bool:
 		var enabled bool
@@ -411,11 +428,14 @@ func (s Settings) Validate() error {
 	if s.LunchArrivals.End > s.DinnerArrivals.Start {
 		return fmt.Errorf("Lunch and Dinner arrival windows must not overlap")
 	}
+	windows, err := s.ArrivalWindows()
+	if err == nil {
+		_, err = randomness.NewArrivalProcess(windows, s.StartTime)
+	}
+	if err != nil {
+		return fmt.Errorf("Arrival Profile: %w", err)
+	}
 	return nil
-}
-
-func (s Settings) EffectiveStudentCount() int {
-	return randomness.AdjustedStudentCount(s.StudentCount, s.MealPrice)
 }
 
 func (h MealPeriod) validate(name string) error {
