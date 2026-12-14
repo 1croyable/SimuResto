@@ -28,6 +28,9 @@ type SettingsPage struct {
 	errorMessage  string
 	notice        string // short message after saving or loading
 	dialog        *configDialog
+	choosing      bool // the open dialog picks the arrival profile
+	editor        *arrivalEditor
+	importer      *importDialog
 }
 
 type settingsRow struct {
@@ -152,6 +155,16 @@ func (p *SettingsPage) focus(index int) {
 	}
 }
 
+func isChoice(field environment.SettingField) bool {
+	return field.Key == "ArrivalProfile"
+}
+
+func (p *SettingsPage) openProfileDialog() {
+	names := append([]string{environment.FormulaProfile}, environment.ListArrivalProfiles()...)
+	p.dialog = newChoiceDialog("Arrival profile", names, p.settings.ArrivalProfile)
+	p.choosing = true
+}
+
 func (p *SettingsPage) toggleBool(index int) {
 	if !p.commit() {
 		return
@@ -177,6 +190,9 @@ func (p *SettingsPage) clickRow(row settingsRow) {
 			return
 		}
 		p.focus(row.field)
+		if isChoice(p.fields[row.field]) && p.active == row.field {
+			p.openProfileDialog()
+		}
 		return
 	}
 
@@ -217,16 +233,108 @@ func (p *SettingsPage) updateDialog(playButtonClick func()) {
 	if !p.dialog.done {
 		return
 	}
-	dialog := p.dialog
-	p.dialog = nil
+	dialog, choosing := p.dialog, p.choosing
+	p.dialog, p.choosing = nil, false
+	if choosing && dialog.action == "delete" {
+		p.deleteProfile(dialog.choice)
+		return
+	}
+	if !choosing && dialog.action == "delete" {
+		p.deleteConfig(dialog.choice)
+		return
+	}
+	if choosing && dialog.action == "import" {
+		p.importer = &importDialog{}
+		return
+	}
+	if choosing && dialog.action != "" {
+		p.openArrivalEditor(dialog.action == "edit")
+		return
+	}
 	if !dialog.confirmed {
 		return
 	}
-	if dialog.saving {
+	switch {
+	case dialog.saving:
 		p.saveConfig(dialog.choice)
-	} else {
+	case choosing:
+		p.chooseProfile(dialog.choice)
+	default:
 		p.loadConfig(dialog.choice)
 	}
+}
+
+func (p *SettingsPage) openArrivalEditor(editCurrent bool) {
+	profile := ""
+	if editCurrent {
+		profile = p.settings.ArrivalProfile
+	}
+	editor, err := newArrivalEditor(*p.settings, profile)
+	if err != nil {
+		p.errorMessage = err.Error()
+		return
+	}
+	p.editor = editor
+}
+
+func (p *SettingsPage) deleteConfig(name string) {
+	if err := environment.DeleteConfig(name); err != nil {
+		p.errorMessage = err.Error()
+		return
+	}
+	p.errorMessage = ""
+	p.notice = "Deleted config " + name
+	p.openLoadDialog()
+}
+
+func (p *SettingsPage) deleteProfile(name string) {
+	if err := environment.DeleteArrivalProfile(name); err != nil {
+		p.errorMessage = err.Error()
+		return
+	}
+	if p.settings.ArrivalProfile == name {
+		p.chooseProfile(environment.FormulaProfile)
+	}
+	p.notice = "Deleted table " + name
+	p.openProfileDialog()
+}
+
+func (p *SettingsPage) updateImporter(playButtonClick func()) {
+	p.importer.Update(*p.settings, playButtonClick)
+	if !p.importer.done {
+		return
+	}
+	name := p.importer.importedName
+	p.importer = nil
+	if name != "" {
+		p.chooseProfile(name)
+		p.notice = "Imported table " + name
+	}
+}
+
+func (p *SettingsPage) updateEditor(playButtonClick func()) {
+	p.editor.Update(playButtonClick)
+	if !p.editor.done {
+		return
+	}
+	editor := p.editor
+	p.editor = nil
+	if editor.saved {
+		p.chooseProfile(editor.savedName)
+		p.notice = "Saved table " + editor.savedName
+	}
+}
+
+func (p *SettingsPage) chooseProfile(name string) {
+	if err := p.settings.SetField("ArrivalProfile", name); err != nil {
+		p.errorMessage = err.Error()
+		return
+	}
+	p.fields = p.settings.Fields()
+	if p.active >= 0 {
+		p.buffer = p.fields[p.active].Value
+	}
+	p.errorMessage = ""
 }
 
 func (p *SettingsPage) saveConfig(name string) {
@@ -250,6 +358,16 @@ func (p *SettingsPage) loadConfig(name string) {
 }
 
 func (p *SettingsPage) Update(playButtonClick func()) (bool, bool) {
+	if p.importer != nil {
+		p.updateImporter(playButtonClick)
+		return false, false
+	}
+
+	if p.editor != nil {
+		p.updateEditor(playButtonClick)
+		return false, false
+	}
+
 	if p.dialog != nil {
 		p.updateDialog(playButtonClick)
 		return false, false
@@ -306,7 +424,7 @@ func (p *SettingsPage) Update(playButtonClick func()) (bool, bool) {
 
 		if configTable.contains(x, y) {
 			if index := p.firstVisible + (y-configRowsY)/configRowH; index < len(rows) {
-				if rows[index].field < 0 || p.fields[rows[index].field].IsBool {
+				if rows[index].field < 0 || p.fields[rows[index].field].IsBool || isChoice(p.fields[rows[index].field]) {
 					playButtonClick()
 				}
 
@@ -334,6 +452,14 @@ func (p *SettingsPage) Update(playButtonClick func()) (bool, bool) {
 			inpututil.IsKeyJustPressed(ebiten.KeyArrowRight) {
 			playButtonClick()
 			p.toggleBool(p.active)
+		}
+		return false, false
+	}
+
+	if isChoice(p.fields[p.active]) {
+		if inpututil.IsKeyJustPressed(ebiten.KeySpace) {
+			playButtonClick()
+			p.openProfileDialog()
 		}
 		return false, false
 	}
@@ -419,6 +545,14 @@ func (p *SettingsPage) Draw(screen *ebiten.Image) {
 	if p.dialog != nil {
 		p.dialog.Draw(screen)
 	}
+
+	if p.editor != nil {
+		p.editor.Draw(screen)
+	}
+
+	if p.importer != nil {
+		p.importer.Draw(screen)
+	}
 }
 
 func (p *SettingsPage) drawGroupHeader(screen *ebiten.Image, group string, left, y int) {
@@ -468,7 +602,7 @@ func (p *SettingsPage) drawFieldRow(screen *ebiten.Image, index int, left, y int
 
 	value := field.Value
 
-	if index == p.active {
+	if index == p.active && !isChoice(field) {
 		value = p.buffer + "|"
 	}
 
