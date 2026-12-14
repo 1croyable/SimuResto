@@ -28,6 +28,7 @@ type Game struct {
 	audio         *client.GameAudio
 	quitRequested bool
 	inspector     client.Inspector
+	blackout      client.Blackout
 
 	windowWidth int
 }
@@ -124,6 +125,19 @@ func (g *Game) Update() error {
 			}
 		}
 		return nil
+	case client.Finished:
+		if clicked {
+			switch {
+			case client.ResultsRestartHit(x, y):
+				g.audio.PlayButtonClick()
+				g.startSimulation()
+			case client.ResultsMainMenuHit(x, y):
+				g.audio.PlayButtonClick()
+				g.closeSimulation()
+				g.Mode = client.Home
+			}
+		}
+		return nil
 	}
 
 	// pause
@@ -149,6 +163,20 @@ func (g *Game) Update() error {
 	// update
 	g.Simulation.Step(dt)
 
+	if g.blackout.Active() {
+		if g.blackout.Update() {
+			g.Simulation.SkipBreak()
+		}
+		return nil
+	}
+
+	if g.Simulation.Finished() {
+		g.Mode = client.Finished
+	}
+
+	if g.Simulation.CanSkipBreak() {
+		g.blackout.Start("Dinner service")
+	}
 	return nil
 }
 
@@ -188,9 +216,15 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		client.DrawStats(screen, snapshot)
 	}
 
+	g.blackout.Draw(screen)
 	// Pause menu
 	if g.Mode == client.Paused {
 		client.DrawPauseMenu(screen, g.pausedSpeed, g.volume)
+	}
+
+	// Results page
+	if g.Mode == client.Finished {
+		client.DrawResults(screen, snapshot)
 	}
 }
 
@@ -206,6 +240,7 @@ func (g *Game) resumeSimulation() {
 }
 
 func (g *Game) startSimulation() {
+	g.blackout.Reset()
 	g.closeSimulation()
 
 	ebiten.SetTPS(g.Settings.TicksPerSecond)
@@ -218,6 +253,7 @@ func (g *Game) startSimulation() {
 }
 
 func (g *Game) closeSimulation() {
+	g.blackout.Reset()
 	g.inspector.Clear()
 	if g.Simulation != nil {
 		g.Simulation.Close()

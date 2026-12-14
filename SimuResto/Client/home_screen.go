@@ -15,6 +15,7 @@ const (
 	Running
 	Paused
 	Configuring
+	Finished
 )
 
 const homeTitleY = 56

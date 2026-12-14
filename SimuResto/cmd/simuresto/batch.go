@@ -144,6 +144,7 @@ func parseMeals(name string) ([]string, error) {
 }
 
 func configure(settings *environment.Settings, meal string, students int) time.Duration {
+	settings.EndTime = 24 * time.Hour
 	dinnerStudents := int(math.Round(float64(students) * settings.DinnerShare))
 	if meal == "lunch" {
 		settings.StudentCount = students - dinnerStudents
