@@ -30,24 +30,28 @@ func DrawFloorplan(screen *ebiten.Image, snapshot engine.Snapshot) {
 }
 
 func drawStarterBaskets(screen *ebiten.Image, regions [2]environment.Region, stock []engine.StockSnapshot) {
-	var displayed [2][environment.StarterBasketCount]bool
+	for i, region := range regions {
+		drawCounterStarterBaskets(screen, i, region, stock)
+	}
+}
+
+func drawCounterStarterBaskets(screen *ebiten.Image, counterIndex int, region environment.Region, stock []engine.StockSnapshot) {
+	var displayed [environment.StarterBasketCount]bool
 	for _, item := range stock {
 		dish := item.Dish
-		if dish.Course != agents.Starter || dish.StarterCounter > len(regions) {
+		if dish.Course != agents.Starter || dish.StarterCounter != counterIndex+1 {
 			continue
 		}
 
-		counter := dish.StarterCounter - 1
 		basket := dish.StarterBasket - 1
-
-		if displayed[counter][basket] {
+		if basket < 0 || basket >= len(displayed) || displayed[basket] {
 			continue
 		}
 
-		displayed[counter][basket] = true
+		displayed[basket] = true
 
 		if dish.Portions > 0 {
-			pan := servingPanRegion(regions[counter], basket, 0)
+			pan := servingPanRegion(region, basket, 0)
 			drawSprite(screen, starterBasketFood(dish, int(pan.Width)-4, int(pan.Height)-4), pan.X+2, pan.Y+2)
 		}
 	}

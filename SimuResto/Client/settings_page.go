@@ -2,6 +2,7 @@ package client
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 
@@ -147,9 +148,30 @@ func (p *SettingsPage) focus(index int) {
 	}
 }
 
-// clickRow folds or unfolds a group
+func (p *SettingsPage) toggleBool(index int) {
+	if !p.commit() {
+		return
+	}
+	field := p.fields[index]
+	next := "Yes"
+	if field.Value == "Yes" {
+		next = "No"
+	}
+	_ = p.settings.SetField(field.Key, next)
+	p.fields = p.settings.Fields()
+	p.active = index
+	p.buffer = next
+	p.replaceOnType = true
+	p.errorMessage = ""
+}
+
+// clickRow folds or unfolds a group, toggles a bool, or focuses a value.
 func (p *SettingsPage) clickRow(row settingsRow) {
 	if row.field >= 0 {
+		if p.fields[row.field].IsBool {
+			p.toggleBool(row.field)
+			return
+		}
 		p.focus(row.field)
 		return
 	}
@@ -202,7 +224,7 @@ func (p *SettingsPage) Update(playButtonClick func()) (bool, bool) {
 
 		if configTable.contains(x, y) {
 			if index := p.firstVisible + (y-configRowsY)/configRowH; index < len(rows) {
-				if rows[index].field < 0 {
+				if rows[index].field < 0 || p.fields[rows[index].field].IsBool {
 					playButtonClick()
 				}
 
@@ -221,6 +243,16 @@ func (p *SettingsPage) Update(playButtonClick func()) (bool, bool) {
 	}
 
 	if p.active < 0 {
+		return false, false
+	}
+
+	if p.fields[p.active].IsBool {
+		if inpututil.IsKeyJustPressed(ebiten.KeySpace) ||
+			inpututil.IsKeyJustPressed(ebiten.KeyArrowLeft) ||
+			inpututil.IsKeyJustPressed(ebiten.KeyArrowRight) {
+			playButtonClick()
+			p.toggleBool(p.active)
+		}
 		return false, false
 	}
 
@@ -337,6 +369,11 @@ func (p *SettingsPage) drawFieldRow(screen *ebiten.Image, index int, left, y int
 
 	box := widgetRect{X: configValueX, Y: y + 3, W: configTable.X + configTable.W - 12 - configValueX, H: configRowH - 6}
 
+	if field.IsBool {
+		drawBoolToggle(screen, widgetRect{X: box.X, Y: box.Y, W: 120, H: box.H}, field.Value == "Yes")
+		return
+	}
+
 	drawInputBox(screen, box)
 
 	value := field.Value
@@ -350,6 +387,25 @@ func (p *SettingsPage) drawFieldRow(screen *ebiten.Image, index int, left, y int
 	}
 
 	drawTextLeft(screen, value, w.bodyFace, box.X+12, centreY, textDark)
+}
+
+func drawBoolToggle(screen *ebiten.Image, r widgetRect, yes bool) {
+	w := widgetSprites()
+	drawInputBox(screen, r)
+
+	half := r.W / 2
+	knobX := r.X + 2
+	knobColor := color.RGBA{R: 72, G: 176, B: 102, A: 255}
+	yesColor, noColor := color.Color(color.White), color.Color(textMuted)
+	if !yes {
+		knobX = r.X + half
+		knobColor = color.RGBA{R: 132, G: 140, B: 158, A: 255}
+		yesColor, noColor = textMuted, color.White
+	}
+
+	vector.FillRect(screen, float32(knobX), float32(r.Y+2), float32(half-2), float32(r.H-4), knobColor, false)
+	drawTextCentred(screen, "Yes", w.smallFace, r.X+half/2, r.Y+r.H/2, yesColor)
+	drawTextCentred(screen, "No", w.smallFace, r.X+half+half/2, r.Y+r.H/2, noColor)
 }
 
 func drawFoldArrow(screen *ebiten.Image, x, centreY int, folded bool) {

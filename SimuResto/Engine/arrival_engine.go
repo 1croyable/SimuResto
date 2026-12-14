@@ -39,11 +39,15 @@ type companionArrival struct {
 
 func (e *engine) initArrivals(world *environment.Environment) error {
 	s := world.Settings
-	if s.StudentCount < 0 || s.DinnerShare < 0 || s.DinnerShare > 1 || math.IsNaN(s.DinnerShare) {
+
+	totalStudents := s.EffectiveStudentCount()
+	if totalStudents < 0 || s.DinnerShare < 0 || s.DinnerShare > 1 || math.IsNaN(s.DinnerShare) {
 		return fmt.Errorf("invalid student count or dinner share")
 	}
-	dinner := int(math.Round(float64(s.StudentCount) * s.DinnerShare))
-	makeWindow := func(p environment.ArrivalPeriod, count int) randomness.ArrivalWindow {
+
+	dinner := int(math.Round(float64(totalStudents) * s.DinnerShare))
+
+	makeArrivalWindow := func(p environment.ArrivalPeriod, count int) randomness.ArrivalWindow {
 		return randomness.ArrivalWindow{
 			Count:        count,
 			Start:        p.Start,
@@ -54,9 +58,11 @@ func (e *engine) initArrivals(world *environment.Environment) error {
 			UniformRatio: p.UniformRatio,
 		}
 	}
+
 	windows := [2]randomness.ArrivalWindow{
-		makeWindow(s.LunchArrivals, s.StudentCount-dinner), makeWindow(s.DinnerArrivals, dinner),
+		makeArrivalWindow(s.LunchArrivals, totalStudents-dinner), makeArrivalWindow(s.DinnerArrivals, dinner),
 	}
+
 	process, err := randomness.NewArrivalProcess(windows, s.StartTime)
 	if err != nil {
 		return err
