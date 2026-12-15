@@ -219,6 +219,10 @@ func (p *SettingsPage) updateDialog(playButtonClick func()) {
 	}
 	dialog := p.dialog
 	p.dialog = nil
+	if dialog.action == "delete" {
+		p.deleteConfig(dialog.choice)
+		return
+	}
 	if !dialog.confirmed {
 		return
 	}
@@ -247,6 +251,16 @@ func (p *SettingsPage) loadConfig(name string) {
 	p.fields = p.settings.Fields()
 	p.errorMessage = ""
 	p.notice = "Loaded " + name
+}
+
+func (p *SettingsPage) deleteConfig(name string) {
+	if err := environment.DeleteConfig(name); err != nil {
+		p.errorMessage = err.Error()
+		return
+	}
+	p.errorMessage = ""
+	p.notice = "Deleted config " + name
+	p.openLoadDialog()
 }
 
 func (p *SettingsPage) Update(playButtonClick func()) (bool, bool) {

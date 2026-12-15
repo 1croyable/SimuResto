@@ -35,6 +35,8 @@ type configDialog struct {
 	done      bool
 	confirmed bool
 	choice    string // the name to save under, or to load
+	action    string // "delete" when the name in choice must be deleted
+	deleting  int    // loading: row whose Del button waits for a second click, or -1
 }
 
 func newSaveDialog(names []string) *configDialog {
@@ -42,7 +44,7 @@ func newSaveDialog(names []string) *configDialog {
 }
 
 func newLoadDialog(names []string) *configDialog {
-	return &configDialog{names: names}
+	return &configDialog{names: names, deleting: -1}
 }
 
 func (d *configDialog) rect() widgetRect {
@@ -61,6 +63,10 @@ func (d *configDialog) saveButtons(r widgetRect) (save, cancel widgetRect) {
 
 func (d *configDialog) closeButton(r widgetRect) widgetRect {
 	return widgetRect{X: r.centreX() - 100, Y: r.Y + dialogLoadH - dialogBtnH - 18, W: 200, H: dialogBtnH}
+}
+
+func (d *configDialog) deleteRect(list widgetRect, line int) widgetRect {
+	return widgetRect{X: list.X + list.W - 88, Y: list.Y + line*dialogRowH + 4, W: 80, H: dialogRowH - 8}
 }
 
 func (d *configDialog) list(r widgetRect) widgetRect {
@@ -157,6 +163,19 @@ func (d *configDialog) updateLoad(playButtonClick func()) {
 		d.done = true
 		return
 	}
+	for line := 0; line < dialogListN && d.first+line < len(d.names); line++ {
+		index := d.first + line
+		if !d.deleteRect(list, line).contains(x, y) {
+			continue
+		}
+		playButtonClick()
+		if d.deleting == index {
+			d.choice, d.action, d.done = d.names[index], "delete", true
+		}
+		d.deleting = index
+		return
+	}
+	d.deleting = -1
 	if list.contains(x, y) {
 		if index := d.first + (y-list.Y)/dialogRowH; index < len(d.names) {
 			playButtonClick()
@@ -197,6 +216,11 @@ func (d *configDialog) Draw(screen *ebiten.Image) {
 		}
 		vector.FillRect(screen, float32(list.X), float32(y+1), float32(list.W), float32(dialogRowH-2), band, false)
 		drawTextLeft(screen, d.names[index], w.bodyFace, list.X+16, y+dialogRowH/2, textDark)
+		label := "Del"
+		if d.deleting == index {
+			label = "Sure?"
+		}
+		drawButton(screen, d.deleteRect(list, line), label, lightButton)
 	}
 
 	if len(d.names) > dialogListN {
