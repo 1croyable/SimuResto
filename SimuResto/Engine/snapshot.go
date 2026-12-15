@@ -121,6 +121,7 @@ type Snapshot struct {
 	Restock        environment.RestockState
 	Stations       []StationStatus // Indexed like Layout.Stations.
 	FruitOnDisplay bool
+	Meals          [2]MealSummary // lunch and dinner, filled when the simulation ends
 }
 
 func averageCounterWait(c environment.CounterStatistics) time.Duration {
