@@ -75,7 +75,7 @@ type ArrivalPeriod struct {
 
 func DefaultSettings() Settings {
 	return Settings{
-		StartTime: 11*time.Hour + 10*time.Minute,
+		StartTime: 11*time.Hour + 20*time.Minute,
 		EndTime:   20*time.Hour + 30*time.Minute,
 
 		StudentCount: 1000,
@@ -106,19 +106,19 @@ func DefaultSettings() Settings {
 			Open: 11*time.Hour + 30*time.Minute, Close: 13*time.Hour + 45*time.Minute,
 			Fruit: true, SecondCashier: true,
 		},
-		Dinner: MealPeriod{Open: 18*time.Hour + 15*time.Minute, Close: 20*time.Hour + 30*time.Minute},
+		Dinner: MealPeriod{Open: 18 * time.Hour, Close: 20*time.Hour + 30*time.Minute},
 
 		LunchArrivals: ArrivalPeriod{
-			Start:        11*time.Hour + 10*time.Minute, // 11:10
+			Start:        11*time.Hour + 20*time.Minute, // 11:20
 			End:          13*time.Hour + 35*time.Minute, // 13:35
-			Peak:         11*time.Hour + 25*time.Minute, // 11:25
-			SigmaLeft:    20 * time.Minute,
+			Peak:         12*time.Hour + 15*time.Minute, // 12:15
+			SigmaLeft:    25 * time.Minute,
 			SigmaRight:   35 * time.Minute,
 			UniformRatio: 0.20,
 		},
 
 		DinnerArrivals: ArrivalPeriod{
-			Start:        18*time.Hour + 5*time.Minute,  // 18:05
+			Start:        17*time.Hour + 50*time.Minute, // 17:50
 			End:          20*time.Hour + 20*time.Minute, // 20:20
 			Peak:         18*time.Hour + 30*time.Minute, // 18:30
 			SigmaLeft:    20 * time.Minute,
